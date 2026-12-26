@@ -1,0 +1,6 @@
+charset,UTF-8
+type,plugin
+name,Ghost Library
+id,3B7E0F52-6B0B-4C0E-9B8E-6D1C2A5F4E71
+filename,libghostlibrary.dylib
+secondchangeinterval,0
