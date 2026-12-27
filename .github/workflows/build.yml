@@ -8,13 +8,15 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Build and test
         run: |
           set -o pipefail
+          # Swift 6.2 comes with Xcode 26, which isn't the one this machine starts with
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
           swift --version
           mac/build.sh --test 2>&1 | tee mac.txt || { grep -E 'error:|✘|failed' mac.txt | head -8 | sed 's/^/::error::/'; exit 1; }
           grep -E '✔ Test run|Test run with' mac.txt | sed 's/^/::notice::/' || true
