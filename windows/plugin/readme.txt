@@ -1,0 +1,43 @@
+Ghost Library
+=============
+
+Shows all your ghosts, balloons and free shells as pictures, and opens the one you pick in SSP.
+
+
+Install
+  Drop ghost-library-windows.nar on a ghost in SSP.
+  Then right-click the ghost and choose Plugins > Ghost Library.
+  Needs Windows 10 or 11. Nothing else has to be installed.
+
+Your folders
+  Press "Folders..." to add the folders where you keep your ghosts, or drop a folder on the window. Subfolders are included.
+  The first look through a large folder can take a few minutes. After that, only new and changed files are opened.
+  Nothing in your folders is ever changed. SSP installs from a copy.
+
+What it can open
+  .nar, .zip, .lzh, .rar, .7z and .cab files, .exe files that are really archives, and folders that are already unpacked.
+  Each one is recognized by what's inside it, not by its name. Packages inside packages are found too.
+  "... packages not shown", at the bottom, lists what was left out and why.
+
+Balloons
+  A ghost gets its own balloon when you open it: the one it asks for, or the one that comes with it. If that balloon is a
+  separate file in your folders, it's installed too. To keep the balloon you're using, untick "Give each ghost its own balloon".
+
+Outfits
+  Shells are listed under the ghost they were made for. Pick one, then press the button to open the ghost in it.
+
+Free shells
+  Shells that don't name a ghost have their own tab. Pick one, choose an installed ghost to put it on, and it's added to that
+  ghost's outfits. The outfits it already has are never overwritten.
+
+Safety
+  Ghost Library never runs anything it finds in a package. A ghost can run its own programs once it's open, though, so you're shown
+  the list before a ghost with programs inside is installed.
+  Anything in a folder named "Careful" can be looked at, but not opened.
+  Ghost Library doesn't use the internet.
+
+Keys
+  Arrows: move    Enter or double-click: open    Ctrl+F: search    F5: look through the folders again
+
+Its own files
+  Settings and previews are in %LOCALAPPDATA%\GhostLibrary. You can delete that folder when you remove the plugin.

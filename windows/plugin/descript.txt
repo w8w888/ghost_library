@@ -1,0 +1,9 @@
+charset,UTF-8
+type,plugin
+name,Ghost Library
+id,6E0B7C52-3B1C-4F0E-9C5B-9D1F6B1E7A24
+filename,ghost_library.dll
+craftman,w8w888
+secondchangeinterval,0
+otherghosttalk,0
+readme,readme.txt

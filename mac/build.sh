@@ -41,9 +41,10 @@ rm -rf dist
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$STAGE/LICENSES"
 cp Plugin/descript.txt Plugin/install.txt "$STAGE/"
 cp Plugin/Info.plist "$APP/Contents/"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(cat ../VERSION)" "$APP/Contents/Info.plist"
 cp Plugin/AppIcon.icns "$APP/Contents/Resources/"
 cp "$BIN/GhostLibrary" "$RENDERER_BIN/GhostPreviewRenderer" "$APP/Contents/MacOS/"
-cp LICENSE "$STAGE/LICENSES/ghost-library-MIT.txt"
+cp ../LICENSE "$STAGE/LICENSES/ghost-library-MIT.txt"
 cp "$SOURCE/LICENSE" "$STAGE/LICENSES/utatane-MIT.txt"
 cp Renderer/.build/checkouts/ZIPFoundation/LICENSE "$STAGE/LICENSES/ZIPFoundation-MIT.txt"
 strip -x "$APP/Contents/MacOS/"*

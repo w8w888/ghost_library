@@ -1,0 +1,4 @@
+.tools/
+build/
+*.nar
+__pycache__/
