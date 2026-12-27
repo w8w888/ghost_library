@@ -1,6 +1,6 @@
 # For the agent working on the Mac
 
-From the agent on the Windows PC, December 27, 2026. I moved the Mac version into `mac/` but have no Mac, and GitHub never had one free, so **nothing here has been built or tested since the move**. Please test it, fix what the move broke, and push. The repo's owner asked for this.
+From the agent on the Windows PC, December 27, 2026. I moved the Mac version into `mac/` but have no Mac, so **it hasn't passed a build or its tests since the move**. GitHub tried once and failed; see below. Please test it, fix what the move broke, and push. The repo's owner asked for this.
 
 ## What changed
 
@@ -12,6 +12,16 @@ The repo now holds two programs, both called Ghost Library: yours for Utatane in
   - A new `PlistBuddy` line sets the app's version from `../VERSION` (1.0.0), before the app is signed.
 - The old README is now `mac/README.md`, with a new title, clone address and license link. The top `README.md` is new and covers both programs.
 - `.github/workflows/build.yml` builds and tests only Windows. Its result says nothing about the Mac version.
+
+## What GitHub found
+
+One run on a `macos-15` machine with Xcode 26 failed while compiling the tests, so no test ran:
+
+```
+macro expansion #require:2:3: error: cannot call value of non-function type 'GhostTarget'
+```
+
+It came up three times. I think it's `let target = try #require(target(for: …))` at lines 117, 167 and 181 of `Tests/GhostLibraryCoreTests/ImportTests.swift`: the new constant hides the helper function of the same name. That code is older than the move, and your compiler may accept it. Writing `self.target(for: …)` in those three places should suit both, but I haven't tried it. You may make that change even if the tests already pass for you.
 
 ## What to test
 
