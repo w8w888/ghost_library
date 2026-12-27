@@ -37,7 +37,12 @@ namespace GhostLibrary
         public bool AsIs { get; set; }              // SSP can take the file without repacking
         public bool Installed { get; set; }
         public bool Careful { get; set; }
-        public DateTime Date { get; set; }
+        public DateTime Date { get; set; }          // when it was made: the newest file its author packed
+        public DateTime Added { get; set; }         // when its file or folder appeared on this computer
+        public DateTime Used { get; set; }          // installed ghosts: when SSP last closed it
+        public long Size { get; set; }              // unpacked
+        public int Poses { get; set; }              // surfaces in its usual shell
+        public long Script { get; set; }            // size of its dictionaries, a rough guide to how much it says
         public Item()
         {
             Kind = Name = Sakura = Kero = Author = Folder = Path = Inner = Root = BalloonAt = BalloonTitle = BalloonName = BalloonFolder = Blocked = Thumb = "";
@@ -106,7 +111,6 @@ namespace GhostLibrary
                 item.Path = path;
                 item.Inner = inner;
                 item.Root = r;
-                item.Date = box.Newest;
                 item.AsIs = box.IsZip && inner == "" && r == "" && kinds[r].Get("type") != "" && kinds[r].Get("directory") != "" && kinds[r].Get("name") != "";
                 if (!box.Safe) item.Blocked = "Its files have unsafe names that point outside its own folder.";
                 if (box.Damaged) item.Blocked = "Its archive is damaged or incomplete.";

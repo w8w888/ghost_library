@@ -76,7 +76,15 @@ namespace GhostLibrary
         public string Warn { get; private set; }
         public string WarnTip { get; private set; }
         public bool HasWarn { get { return Warn != ""; } }
-        public string Find, Order;
+        /// <summary>The line under the name: the usual one, or what the list is sorted by.</summary>
+        public string Line { get { return line ?? Sub; } set { if (line == value) return; line = value; Tell("Line"); } }
+        string line;
+        public bool Loved { get { return loved; } set { if (loved == value) return; loved = value; Tell("Loved"); } }
+        bool loved;
+        public string Find, Order, Key = "", Author = "";
+        public DateTime Made, Added, Used;
+        public long Size, Script;
+        public int Times, Outfits, Poses;
         public List<Item> Versions = new List<Item>();
 
         public void Set(IEnumerable<Item> all)
@@ -90,6 +98,11 @@ namespace GhostLibrary
             WarnTip = Warn == "Careful" ? "It's in a folder named Careful, so it can be looked at but not opened" : "There are programs inside. You'll be asked before it's opened";
             Spoken = Name + (Sub != "" ? ", " + Sub : "") + (Installed ? ", installed" : "") + (HasWarn ? ", " + WarnTip : "");
             Order = Text.Fold(Name);
+            Author = Versions.Select(i => i.Author).FirstOrDefault(a => a != "") ?? "";
+            Made = Versions.Where(i => !i.Installed).Select(i => i.Date).DefaultIfEmpty().Max();       // installing can change the dates
+            if (Made == DateTime.MinValue) Made = i0.Date;
+            Added = Versions.Max(i => i.Added);
+            Size = i0.Size; Script = i0.Script; Poses = i0.Poses;
             Find = Text.Fold(string.Join("\n", Versions.SelectMany(i => new[] { i.Name, i.Sakura, i.Kero, i.Author, Path.GetFileName(i.Path), i.Folder }).Distinct()));
             File = Versions.Select(i => i.Thumb).FirstOrDefault(t => t != "") ?? "";
             Tell("");
@@ -121,18 +134,22 @@ namespace GhostLibrary
         List<Item> wearers = new List<Item>();      // the installed ghosts a free shell can go on
         string wearer = "";                         // the folder of the one that was chosen last
         volatile bool dirty = true;
+        readonly Marks marks = Store.Load<Marks>("marks.json");
+        HashSet<string> open = new HashSet<string>(StringComparer.OrdinalIgnoreCase);      // the folders of ghosts that are open
+        string Kind { get { return ghostTab.IsChecked == true ? "ghost" : shellTab.IsChecked == true ? "shell" : "balloon"; } }
+        Sorting Way { get { Sorting s; if (!settings.Sort.TryGetValue(Kind, out s) || s == null) settings.Sort[Kind] = s = new Sorting(); return s; } }
         bool working, filling;
         int asked;
         readonly object paintDoor = new object();
         Action paint;
 
         readonly RadioButton ghostTab, balloonTab, shellTab;
-        readonly TextBox search, title, about, place;
-        readonly ComboBox filter, version, onto;
+        readonly TextBox search, title, about, place, facts;
+        readonly ComboBox filter, version, onto, sortBy;
         readonly ListBox tiles, outfits;
         readonly FrameworkElement nothing, details, notice, versions, balloonPart, balloonBox, outfitPart, ontoPart;
         readonly TextBlock nothingTitle, nothingText, pick, doing, bigNone, noticeText, versionsTitle, balloonText, outfitTitle, ontoText, status;
-        readonly Button nothingButton, go, beside, hidden;
+        readonly Button nothingButton, go, beside, hidden, direction, love;
         readonly Image big, balloonPicture;
         readonly ProgressBar bar;
         readonly CheckBox own;
@@ -140,7 +157,7 @@ namespace GhostLibrary
         public Main(Settings s)
         {
             settings = s;
-            Window = new Window { Title = "Ghost Library", Width = 1180, Height = 780, MinWidth = 860, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen, AllowDrop = true };
+            Window = new Window { Title = "Ghost Library", Width = 1180, Height = 780, MinWidth = 880, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen, AllowDrop = true };
             Theme.Set(Window);
             FrameworkElement root;
             using (var x = Theme.Resource("Window.xaml")) root = (FrameworkElement)XamlReader.Load(x);
@@ -153,25 +170,34 @@ namespace GhostLibrary
             versions = (FrameworkElement)f("Versions"); versionsTitle = (TextBlock)f("VersionsTitle"); version = (ComboBox)f("Version");
             balloonPart = (FrameworkElement)f("BalloonPart"); balloonText = (TextBlock)f("BalloonText"); balloonPicture = (Image)f("BalloonPicture"); balloonBox = (FrameworkElement)f("BalloonBox");
             outfitPart = (FrameworkElement)f("OutfitPart"); outfitTitle = (TextBlock)f("OutfitTitle"); outfits = (ListBox)f("Outfits"); place = (TextBox)f("Place");
+            sortBy = (ComboBox)f("SortBy"); direction = (Button)f("Direction"); love = (Button)f("Love"); facts = (TextBox)f("Facts");
             ontoPart = (FrameworkElement)f("OntoPart"); onto = (ComboBox)f("Onto"); ontoText = (TextBlock)f("OntoText");
             status = (TextBlock)f("Status"); bar = (ProgressBar)f("Bar"); hidden = (Button)f("Hidden"); own = (CheckBox)f("Own");
 
             TilePanel.Use(tiles, 184, 226);
             TilePanel.Use(outfits, 106, 138);
-            foreach (var x in new[] { "All", "Installed in SSP", "Not installed yet" }) filter.Items.Add(x);
-            filter.SelectedIndex = 0;
+            Choices();
             own.IsChecked = s.OwnBalloon;
 
-            RoutedEventHandler tab = (o, e) => { tiles.SelectedItem = null; Fill(true); };
+            RoutedEventHandler tab = (o, e) => { tiles.SelectedItem = null; Choices(); Fill(true); };
             ghostTab.Checked += tab;
             balloonTab.Checked += tab;
             shellTab.Checked += tab;
             var typing = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
             typing.Tick += (o, e) => { typing.Stop(); Fill(true); };
             search.TextChanged += (o, e) => { typing.Stop(); typing.Start(); };
-            filter.SelectionChanged += (o, e) => Fill(true);
+            filter.SelectionChanged += (o, e) => { if (!filling) Fill(true); };
+            sortBy.SelectionChanged += (o, e) =>
+            {
+                if (filling || sortBy.SelectedIndex < 0) return;
+                settings.Sort[Kind] = new Sorting { By = Order.For(Kind)[sortBy.SelectedIndex].Id };       // each one starts in its usual direction
+                Save(); Turned(); Fill(true);
+            };
+            direction.Click += (o, e) => { Way.Back = !Way.Back; Save(); Turned(); Fill(true); };
+            love.Click += (o, e) => Love(shown);
+            tiles.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, (RoutedEventHandler)((o, e) => { var b = e.OriginalSource as Button; if (b != null && "star".Equals(b.Tag)) { e.Handled = true; Love(b.DataContext as Card); } }));
             tiles.SelectionChanged += (o, e) => { if (!filling) Show(tiles.SelectedItem as Card); };
-            tiles.MouseDoubleClick += (o, e) => { var c = e.OriginalSource as FrameworkElement; if (c != null && c.DataContext is Card && go.IsEnabled) Go(false); };
+            tiles.MouseDoubleClick += (o, e) => { var c = e.OriginalSource as FrameworkElement; if (c != null && c.DataContext is Card && !OnButton(c) && go.IsEnabled) Go(false); };
             tiles.KeyDown += (o, e) => { if (e.Key == Key.Enter && go.IsEnabled && item != null) { e.Handled = true; Go(false); } };
             version.SelectionChanged += (o, e) => { if (!filling && version.SelectedIndex >= 0) Show(shown.Versions[version.SelectedIndex]); };
             onto.SelectionChanged += (o, e) => { if (!filling && onto.SelectedIndex >= 0) { wearer = wearers[onto.SelectedIndex].Path; Buttons(); } };
@@ -186,6 +212,7 @@ namespace GhostLibrary
             Window.PreviewKeyDown += (o, e) =>
             {
                 if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { search.Focus(); search.SelectAll(); e.Handled = true; }
+                if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control && shown != null) { Love(shown); e.Handled = true; }
                 if (e.Key == Key.F5) { Rescan(); e.Handled = true; }
                 if (e.Key == Key.Escape && search.IsKeyboardFocused && search.Text != "") { search.Text = ""; e.Handled = true; }
             };
@@ -219,9 +246,57 @@ namespace GhostLibrary
         public void Rescan()
         {
             ssp = new Ssp(settings);
+            open = new HashSet<string>(Ssp.Now().Select(x => x.Path.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
             library.Scan(ssp.GhostFolders, ssp.BalloonFolders, settings.Folders);
             dirty = true;
         }
+
+        // ---- favorites, use and order ----
+
+        static bool OnButton(DependencyObject o)
+        {
+            for (; o != null && !(o is ListBoxItem); o = o is Visual ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o)) if (o is System.Windows.Controls.Primitives.ButtonBase) return true;
+            return false;
+        }
+        static string KeyOf(Item i) { return i.Kind + "|" + Text.Fold(i.Name) + "|" + Text.Fold(i.Kind == "ghost" ? i.Sakura : i.Free ? i.Folder + "|" + i.Author : ""); }
+        void Keep() { if (!Store.Save("marks.json", marks)) Say("Your favorites couldn't be saved. Windows didn't allow writing to " + Store.Home); }
+        public void Love(Card c)
+        {
+            if (c == null) return;
+            c.Loved = !c.Loved;
+            marks.Love(c.Key, c.Loved);
+            Keep(); Starred(); Fill(false);
+        }
+        void Starred()
+        {
+            bool on = shown != null && shown.Loved;
+            love.Content = on ? "\uE735" : "\uE734";
+            if (on) love.Foreground = new SolidColorBrush(Color.FromRgb(0xD9, 0x90, 0)); else love.SetResourceReference(Control.ForegroundProperty, "Soft");
+            love.ToolTip = (on ? "Remove from favorites" : "Add to favorites") + " (Ctrl+D)";
+            System.Windows.Automation.AutomationProperties.SetName(love, on ? "Remove from favorites" : "Add to favorites");
+        }
+        /// <summary>Notes that these were opened from here.</summary>
+        public void Opened(params Item[] items)
+        {
+            foreach (var i in items) if (i != null) marks.Opened(KeyOf(i));
+            Keep();
+            dirty = true;
+        }
+        /// <summary>Fills the two lists above the tiles with what this tab has.</summary>
+        void Choices()
+        {
+            bool was = filling;
+            filling = true;
+            var show = filter.SelectedItem as string;
+            filter.ItemsSource = Kind == "shell" ? new[] { "All", "Favorites" } : new[] { "All", "Favorites", "Installed in SSP", "Not installed yet" };     // a free shell is installed into a ghost, never by itself
+            filter.SelectedItem = show;
+            if (filter.SelectedIndex < 0) filter.SelectedIndex = 0;
+            sortBy.ItemsSource = Order.For(Kind).Select(x => "Sort by " + x.Name).ToList();
+            sortBy.SelectedIndex = Order.For(Kind).IndexOf(Order.Find(Way.By, Kind));
+            filling = was;
+            Turned();
+        }
+        void Turned() { var o = Order.Find(Way.By, Kind); direction.Content = Way.Back ? o.Last : o.First; }
 
         // ---- the grid ----
 
@@ -235,15 +310,21 @@ namespace GhostLibrary
             foreach (var i in all)
             {
                 if (i.Kind == "shell" && !i.Free) foreach (var a in i.Accepts) Join(worn, Text.Fold(a), i);
-                else Join(groups, i.Kind + "|" + Text.Fold(i.Name) + "|" + Text.Fold(i.Kind == "ghost" ? i.Sakura : i.Free ? i.Folder + "|" + i.Author : ""), i);
+                else Join(groups, KeyOf(i), i);
             }
             shells = worn;
             foreach (var k in cards.Keys.Where(k => !groups.ContainsKey(k)).ToList()) cards.Remove(k);
             foreach (var g in groups)
             {
                 Card c;
-                if (!cards.TryGetValue(g.Key, out c)) cards[g.Key] = c = new Card();
+                if (!cards.TryGetValue(g.Key, out c)) cards[g.Key] = c = new Card { Key = g.Key };
                 if (c.Versions.Count != g.Value.Count || !g.Value.All(c.Versions.Contains)) c.Set(g.Value);
+                var u = marks.Of(g.Key);
+                c.Loved = marks.Loved(g.Key);
+                c.Times = u.Times;
+                c.Used = c.Versions.Select(i => i.Used.ToUniversalTime()).Concat(new[] { u.Last.ToUniversalTime() }).Max();
+                if (open.Count > 0 && c.Versions.Any(i => i.Installed && open.Contains(i.Path))) c.Used = DateTime.UtcNow;
+                if (c.Versions[0].Kind == "ghost") c.Outfits = (c.Versions[0].Outfits.Count > 1 ? c.Versions[0].Outfits.Count : 0) + c.Versions[0].Accepts.Select(Text.Fold).Distinct().SelectMany(a => { List<Item> l; return worn.TryGetValue(a, out l) ? l : new List<Item>(); }).Distinct().Count();
             }
             ghosts = Sorted("ghost");
             balloons = Sorted("balloon");
@@ -263,16 +344,18 @@ namespace GhostLibrary
             hidden.Visibility = skipped + orphans == 0 || library.Busy ? Visibility.Collapsed : Visibility.Visible;
             Fill(false);
         }
-        List<Card> Sorted(string kind) { return cards.Where(c => c.Key.StartsWith(kind, StringComparison.Ordinal)).Select(c => c.Value).OrderBy(c => c.Order, StringComparer.CurrentCulture).ToList(); }
+        List<Card> Sorted(string kind) { return cards.Where(c => c.Key.StartsWith(kind, StringComparison.Ordinal)).Select(c => c.Value).ToList(); }
 
         /// <summary>Puts the right tiles in the grid. top: start again from the top.</summary>
         void Fill(bool top)
         {
             bool g = ghostTab.IsChecked == true, s = shellTab.IsChecked == true;
             var from = g ? ghosts : s ? free : balloons;
-            filter.Visibility = If(!s);         // a free shell is installed into a ghost, so it's never installed by itself
+            var show = filter.SelectedItem as string;
+            var way = Order.Find(Way.By, Kind);
+            foreach (var c in from) c.Line = way.Show == null ? null : way.Show(c);
             var words = Text.Fold(search.Text).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            var list = from.Where(c => (s || filter.SelectedIndex == 0 || c.Installed == (filter.SelectedIndex == 1)) && words.All(c.Find.Contains)).ToList();
+            var list = way.Sort(from.Where(c => (show == "All" || (show == "Favorites" ? c.Loved : c.Installed == (show == "Installed in SSP"))) && words.All(c.Find.Contains)), Way.Back);
             var old = tiles.ItemsSource as List<Card>;
             var keep = shown;
             if (old == null || !old.SequenceEqual(list))
@@ -293,8 +376,9 @@ namespace GhostLibrary
             nothing.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (list.Count > 0) return;
             bool searching = from.Count > 0;
-            nothingTitle.Text = searching ? "Nothing matches" : library.Busy ? "Looking through your folders…" : g ? "No ghosts yet" : s ? "No free shells yet" : "No balloons yet";
-            nothingText.Text = searching ? "Try fewer words" + (s ? "." : ", or choose All in the list next to the search box.") : library.Busy ? "" : (s ? "These are shells that don't say which ghost they're for. " : "") + "Add the folder where you keep them. Subfolders are included, and nothing in it is changed.";
+            bool noneLoved = searching && show == "Favorites" && words.Length == 0;
+            nothingTitle.Text = noneLoved ? "No favorites yet" : searching ? "Nothing matches" : library.Busy ? "Looking through your folders…" : g ? "No ghosts yet" : s ? "No free shells yet" : "No balloons yet";
+            nothingText.Text = noneLoved ? "Point at a picture and press its star, or press Ctrl+D." : searching ? "Try fewer words, or choose All in the list above." : library.Busy ? "" : (s ? "These are shells that don't say which ghost they're for. " : "") + "Add the folder where you keep them. Subfolders are included, and nothing in it is changed.";
             nothingButton.Content = "Add a folder…";
             nothingButton.Visibility = searching || library.Busy ? Visibility.Collapsed : Visibility.Visible;
         }
@@ -315,6 +399,7 @@ namespace GhostLibrary
             filling = false;
             versions.Visibility = If(c.Versions.Count > 1);
             versionsTitle.Text = Text.Count(c.Versions.Count, "version");
+            Starred();
             if (!working) Say("");
             Show(c.Versions[0]);
         }
@@ -326,6 +411,7 @@ namespace GhostLibrary
             title.Text = i.Name;
             about.Text = string.Join("\n", new[] { ghost && i.Sakura != "" ? i.Sakura + (i.Kero != "" ? " & " + i.Kero : "") : "", i.Author != "" ? "by " + i.Author : "" }.Where(x => x != ""));
             about.Visibility = If(about.Text != "");
+            facts.Text = Order.Facts(shown, i);
             place.Text = i.Path + (i.Inner != "" ? "\n› " + i.Inner : "") + (i.Root != "" ? "\n› " + i.Root : "");
             var warn = i.Careful ? "This is in a folder named Careful, so it can be looked at here but not opened."
                 : i.Blocked != "" ? "This can't be installed. " + i.Blocked
@@ -500,6 +586,7 @@ namespace GhostLibrary
                 Window.Dispatcher.BeginInvoke((Action)(() =>
                 {
                     working = false;
+                    if (wrong == "") Opened(i, on);
                     Say(wrong != "" ? wrong : on != null ? on.Name + " is wearing " + i.Name + "." : i.Name + (i.Kind == "balloon" ? " is in use." : " is on screen."), wrong != "");
                     Buttons();
                     Rescan();

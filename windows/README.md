@@ -12,6 +12,7 @@ C# compiler that comes with Windows, and the DLL with Zig (`python3 -m venv .too
 - `plugin/ghost_library.c`: the 32-bit DLL SSP loads. It opens the menu and saves what SSP reports about its folders.
 - `app/Box.cs`: opens packages by content, never by name. `app/Finder.cs`: decides what's inside.
 - `app/Shell.cs`, `app/Balloon.cs`, `app/Pic.cs`: draw the previews.
+- `app/Measure.cs`: size, dates, poses and dialogue of a package. `app/Order.cs`: the ways to sort. Favorites and use are in `marks.json`.
 - `app/Library.cs`: scanning and its cache. `app/Ssp.cs`: installing and switching. `app/Window.cs`: the window.
 - `tests/Check.cs` opens the window off screen and saves pictures of it. `tests/Drive.cs` works a running SSP: use a copy, not your own.
 
@@ -21,4 +22,6 @@ C# compiler that comes with Windows, and the DLL with Zig (`python3 -m venv .too
 - Inside quotes in a script tag, SSP takes `\`, `%` and `]` as they are, so don't escape them. `"]` still ends the tag, so a name with both is refused.
 - Many free shells install to `master`, the ghost's usual look. They get a folder of their own instead (`PutOn` in `app/Ssp.cs`).
 - Read `SakuraUnicode`, not `Sakura`: the old list loses Japanese names when Windows isn't set to Japanese.
+- SSP runs only once. If another copy is open, commands go to that one, so `Drive.exe` stops when it finds one.
+- "Last used" is the date of `ghost/master/profile/ghost.dat`, which SSP writes when a ghost closes, or when it was opened from here if that's later.
 - Run test programs from a Windows folder; they stall when started from a WSL one.

@@ -24,6 +24,13 @@ final class LibraryModel: ObservableObject {
     @Published var importer: ImportModel? { didSet { if oldValue !== importer { oldValue?.close() } } }
     /// Only explicit choices; every other ghost follows its default.
     @Published private var chosenBalloons: [String: String] = [:]
+    @Published private(set) var sort: GhostSort
+    @Published var sortsDescending: Bool { didSet { UserDefaults.standard.set(sortsDescending, forKey: "ghostSortDescending") } }
+    @Published var showsOnlyFavorites = false
+    @Published private(set) var marks: GhostMarks
+    /// Measured in the background after each reload, so a ghost may not be here yet.
+    @Published private var facts: [String: GhostFacts] = [:]
+    private var measuring: Task<Void, Never>?
 
     let previews: PreviewStore
     private let renderer: URL
@@ -31,6 +38,10 @@ final class LibraryModel: ObservableObject {
     private let bridge = UtataneBridge()
 
     init() {
+        let sort = UserDefaults.standard.string(forKey: "ghostSort").flatMap { GhostSort(rawValue: $0) } ?? .name
+        self.sort = sort
+        sortsDescending = UserDefaults.standard.object(forKey: "ghostSortDescending") as? Bool ?? sort.startsDescending
+        marks = UserDefaults.standard.data(forKey: "ghostMarks").flatMap { try? JSONDecoder().decode(GhostMarks.self, from: $0) } ?? GhostMarks()
         renderer = Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "GhostPreviewRenderer")
         Task.detached { ContentScanner.cleanUpAbandoned() }
         previews = PreviewStore(
@@ -42,10 +53,62 @@ final class LibraryModel: ObservableObject {
 
     var visibleGhosts: [LibraryGhost] {
         let query = search.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return library.ghosts }
-        return library.ghosts.filter { ghost in
-            ([ghost.name, ghost.id, ghost.author ?? ""] + ghost.characters.compactMap(\.name))
+        let found = library.ghosts.filter { ghost in
+            guard !showsOnlyFavorites || marks.isFavorite(ghost.id) else { return false }
+            return query.isEmpty || ([ghost.name, ghost.id, ghost.author ?? ""] + ghost.characters.compactMap(\.name))
                 .contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+        return sort.sorted(found, descending: sortsDescending, facts: facts, marks: marks)
+    }
+
+    // MARK: Sorting and favorites
+
+    /// Each way to sort starts in its usual direction.
+    func choose(_ sort: GhostSort) {
+        self.sort = sort
+        sortsDescending = sort.startsDescending
+        UserDefaults.standard.set(sort.rawValue, forKey: "ghostSort")
+    }
+
+    func isFavorite(_ ghost: LibraryGhost) -> Bool { marks.isFavorite(ghost.id) }
+
+    var isSelectionFavorite: Bool { selectedGhost.map { marks.isFavorite($0.id) } ?? false }
+
+    func toggleFavorite(_ ghost: LibraryGhost) {
+        marks.toggleFavorite(ghost.id)
+        saveMarks()
+    }
+
+    func caption(for ghost: LibraryGhost) -> String? {
+        sort.caption(for: ghost, facts: facts[ghost.id] ?? GhostFacts(), marks: marks)
+    }
+
+    func summary(of ghost: LibraryGhost) -> String {
+        let known = facts[ghost.id] ?? GhostFacts()
+        return [
+            GhostSort.day(known.made).map { "Made \($0)" },
+            GhostSort.day(known.added).map { "Added \($0)" },
+            GhostSort.day(marks.lastUsed[ghost.id]).map { "Last used \($0)" },
+            known.size > 0 ? GhostSort.weight(known.size) : nil
+        ].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func saveMarks() {
+        if let data = try? JSONEncoder().encode(marks) { UserDefaults.standard.set(data, forKey: "ghostMarks") }
+    }
+
+    private func noteOpened(_ ghost: LibraryGhost) {
+        marks.opened(ghost.id)
+        saveMarks()
+    }
+
+    private func measure(_ ghosts: [LibraryGhost]) {
+        measuring?.cancel()
+        measuring = Task {
+            let measured = await Task.detached(priority: .utility) {
+                Dictionary(ghosts.map { ($0.id, GhostFacts.measure($0)) }, uniquingKeysWith: { first, _ in first })
+            }.value
+            if !Task.isCancelled { facts = measured }
         }
     }
 
@@ -62,6 +125,7 @@ final class LibraryModel: ObservableObject {
                 ?? library.ghosts.first?.id
         }
         isLoaded = true
+        measure(loaded.ghosts)
     }
 
     func refreshActive() async {
@@ -69,6 +133,15 @@ final class LibraryModel: ObservableObject {
             let current = try await bridge.activeGhosts()
             if current != active { active = current }
             if !isUtataneRunning { isUtataneRunning = true }
+            var updated = marks
+            var changed = false
+            for ghost in current {
+                if updated.seen(ghost.id) { changed = true }
+            }
+            if changed {
+                marks = updated
+                saveMarks()
+            }
         } catch BridgeError.notResponding {
             // Busy or showing a dialog; keep the last known state.
         } catch {
@@ -94,9 +167,14 @@ final class LibraryModel: ObservableObject {
             restartRequest = RestartRequest(ghost: ghost, reason: .newContent)
             return
         }
+        // Applying a balloon to a ghost that is already running doesn't count as opening it.
+        let wasRunning = running(ghost) != nil
         launchingID = ghost.id
         defer { launchingID = nil }
-        do { try await GhostLauncher(bridge: bridge, preferences: preferences).launch(ghost, balloon: balloon, mode: mode) }
+        do {
+            try await GhostLauncher(bridge: bridge, preferences: preferences).launch(ghost, balloon: balloon, mode: mode)
+            if !wasRunning { noteOpened(ghost) }
+        }
         catch BridgeError.switchIgnored { restartRequest = RestartRequest(ghost: ghost, reason: .switchIgnored) }
         catch { errorMessage = error.localizedDescription }
         await refreshActive()
@@ -106,7 +184,10 @@ final class LibraryModel: ObservableObject {
         guard launchingID == nil, let balloon = balloon(for: ghost) else { return }
         launchingID = ghost.id
         defer { launchingID = nil }
-        do { try await UtataneProcess(bridge: bridge, preferences: preferences).restart(with: ghost, balloon: balloon) }
+        do {
+            try await UtataneProcess(bridge: bridge, preferences: preferences).restart(with: ghost, balloon: balloon)
+            noteOpened(ghost)
+        }
         catch { errorMessage = error.localizedDescription }
         await refreshActive()
     }

@@ -1,5 +1,5 @@
 // Tries the real thing with a running copy of SSP: installs and opens items by name.
-// Drive.exe <data folder> <SSP folder> <library folder> load|beside|balloon|wear|puton <file name part> [<outfit file part>]
+// Drive.exe <data folder> <SSP folder> <library folder> load|beside|balloon|wear|puton|raw|to <file name part> [<outfit file part>]
 using System;
 using System.Linq;
 using System.Threading;
@@ -13,6 +13,10 @@ namespace GhostLibrary
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
             Store.Home = a[0];
             var ssp = new Ssp(new Settings { Ssp = a[1] });
+            // SSP runs only once, so a copy that's already open would get the commands meant for this one
+            var other = Ssp.Now().FirstOrDefault(o => !o.Root.TrimEnd('\\').Equals(a[1].TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+            if (other != null) { Console.WriteLine("STOPPED: another SSP is open, in " + other.Root); return 2; }
+            if (a[3] == "to") { foreach (var o in Ssp.Now().Where(x => x.Path.TrimEnd('\\').EndsWith(a[4], StringComparison.OrdinalIgnoreCase))) Console.WriteLine(o.Name + "\n" + Ssp.Raw(o, a[5].Replace("~", "\r\n"))); return 0; }
             if (a[3] == "raw") { foreach (var o in Ssp.Now()) Console.WriteLine(o.Name + " hwnd " + o.Window + "\n" + Ssp.Raw(o, a[4].Replace("~", "\r\n"))); return 0; }
             var l = new Library();
             l.Scan(ssp.GhostFolders, ssp.BalloonFolders, new[] { a[2] });

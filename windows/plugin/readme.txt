@@ -14,6 +14,18 @@ Your folders
   The first look through a large folder can take a few minutes. After that, only new and changed files are opened.
   Nothing in your folders is ever changed. SSP installs from a copy.
 
+Sorting and favorites
+  Above the pictures you can choose what to show and how to sort it. Press the button next to it to turn the order around.
+  Each tab keeps its own order. Anything without a value, such as a ghost you haven't used, comes last.
+    Date made           the newest file its author packed
+    Date added          when the file or folder appeared on this computer
+    Last used           when SSP last closed the ghost, or when you last opened it from here
+    Times opened        only counts what you open from here
+    Size                unpacked
+    Poses               how many surfaces its usual shell has
+    Amount of dialogue  how large its script files are, a rough guide to how much it says
+  Point at a picture and press the star to make it a favorite, or press Ctrl+D. Choose "Favorites" to see only those.
+
 What it can open
   .nar, .zip, .lzh, .rar, .7z and .cab files, .exe files that are really archives, and folders that are already unpacked.
   Each one is recognized by what's inside it, not by its name. Packages inside packages are found too.
@@ -37,7 +49,7 @@ Safety
   Ghost Library doesn't use the internet.
 
 Keys
-  Arrows: move    Enter or double-click: open    Ctrl+F: search    F5: look through the folders again
+  Arrows: move    Enter or double-click: open    Ctrl+F: search    Ctrl+D: favorite    F5: look through the folders again
 
 Its own files
-  Settings and previews are in %LOCALAPPDATA%\GhostLibrary. You can delete that folder when you remove the plugin.
+  Settings, favorites and previews are in %LOCALAPPDATA%\GhostLibrary. You can delete that folder when you remove the plugin.

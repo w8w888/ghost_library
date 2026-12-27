@@ -11,6 +11,7 @@ Both of them:
 
 - draw previews of ghosts, shells and balloons, using each ghost's own shell and balloon
 - give a ghost its own balloon by default
+- sort by name, author, dates, last use, size and more, and mark favorites
 - open NAR, ZIP, LZH, 7z, RAR, CAB and self-extracting EXE files, going by what's inside and never running anything
 - let you choose the ghost for a shell that doesn't name one
 

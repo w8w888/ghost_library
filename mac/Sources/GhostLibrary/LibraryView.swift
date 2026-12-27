@@ -13,6 +13,25 @@ struct LibraryView: View {
         .frame(minWidth: 760, minHeight: 520)
         .searchable(text: $model.search, prompt: "Search ghosts")
         .toolbar {
+            Menu {
+                Picker("Sort By", selection: Binding(get: { model.sort }, set: { model.choose($0) })) {
+                    ForEach(GhostSort.allCases) { sort in Text(sort.title).tag(sort) }
+                }
+                .pickerStyle(.inline)
+                Picker("Order", selection: $model.sortsDescending) {
+                    let usual = model.sort.startsDescending
+                    Text(model.sort.directionTitle(descending: usual)).tag(usual)
+                    Text(model.sort.directionTitle(descending: !usual)).tag(!usual)
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Sort", systemImage: "arrow.up.arrow.down")
+            }
+            .help("Choose how the ghosts are sorted")
+            Toggle(isOn: $model.showsOnlyFavorites) {
+                Label("Only Favorites", systemImage: model.showsOnlyFavorites ? "star.fill" : "star")
+            }
+            .help(model.showsOnlyFavorites ? "Show all ghosts" : "Show only favorites")
             Button("Add", systemImage: "plus") { model.addContent() }
                 .help("Add ghosts, shells and balloons from files or folders")
             Button("Folders", systemImage: "folder.badge.gearshape") { model.showsFolders = true }
@@ -62,8 +81,12 @@ struct LibraryView: View {
                         ghost: ghost,
                         store: model.previews,
                         isSelected: ghost.id == model.selectedID,
-                        isRunning: model.running(ghost) != nil
-                    ) { model.selectedID = ghost.id }
+                        isRunning: model.running(ghost) != nil,
+                        isFavorite: model.isFavorite(ghost),
+                        caption: model.caption(for: ghost),
+                        toggleFavorite: { model.toggleFavorite(ghost) },
+                        select: { model.selectedID = ghost.id }
+                    )
                 }
             }
             .padding(16)
@@ -79,6 +102,8 @@ struct LibraryView: View {
                 } actions: {
                     Button("Add…") { model.addContent() }
                 }
+            } else if model.visibleGhosts.isEmpty, model.showsOnlyFavorites, model.search.isEmpty {
+                ContentUnavailableView("No favorites yet", systemImage: "star", description: Text("Click the star on a ghost to add it."))
             } else if model.visibleGhosts.isEmpty {
                 ContentUnavailableView.search(text: model.search)
             }
@@ -99,6 +124,9 @@ private struct GhostCard: View {
     let store: PreviewStore
     let isSelected: Bool
     let isRunning: Bool
+    let isFavorite: Bool
+    let caption: String?
+    let toggleFavorite: () -> Void
     let select: () -> Void
 
     var body: some View {
@@ -109,6 +137,7 @@ private struct GhostCard: View {
                     if isRunning { Circle().fill(.green).frame(width: 7, height: 7) }
                     Text(ghost.name).font(.headline).lineLimit(1)
                 }
+                if let caption { Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             .padding(10)
             .frame(maxWidth: .infinity)
@@ -120,6 +149,24 @@ private struct GhostCard: View {
         .buttonStyle(.plain)
         .accessibilityLabel(isRunning ? "\(ghost.name), running" : ghost.name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .overlay(alignment: .topLeading) { FavoriteButton(isFavorite: isFavorite, toggle: toggleFavorite).padding(8) }
+    }
+}
+
+private struct FavoriteButton: View {
+    let isFavorite: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: isFavorite ? "star.fill" : "star")
+                .foregroundStyle(isFavorite ? AnyShapeStyle(.yellow) : AnyShapeStyle(.tertiary))
+                .padding(4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isFavorite ? "Remove from favorites" : "Add to favorites")
+        .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
     }
 }
 
@@ -130,8 +177,13 @@ private struct GhostDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(ghost.name).font(.title2.bold()).lineLimit(2)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(ghost.name).font(.title2.bold()).lineLimit(2)
+                    Spacer(minLength: 0)
+                    FavoriteButton(isFavorite: model.isFavorite(ghost)) { model.toggleFavorite(ghost) }.font(.title3)
+                }
                 Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                Text(model.summary(of: ghost)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             VStack(spacing: 8) {
                 if let balloon = model.balloon(for: ghost) {

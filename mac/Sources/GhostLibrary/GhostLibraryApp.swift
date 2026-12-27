@@ -20,6 +20,10 @@ struct GhostLibraryApp: App {
                 Button("Add…") { model.addContent() }.keyboardShortcut("o").disabled(!model.isLoaded || model.importer != nil)
             }
             CommandGroup(after: .toolbar) {
+                Button(model.isSelectionFavorite ? "Remove from Favorites" : "Add to Favorites") {
+                    if let ghost = model.selectedGhost { model.toggleFavorite(ghost) }
+                }
+                .keyboardShortcut("d").disabled(model.selectedGhost == nil)
                 Button("Reload Library") { Task { await model.reload() } }.keyboardShortcut("r")
             }
         }

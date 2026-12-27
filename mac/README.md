@@ -7,6 +7,16 @@ A plugin for [Utatane](https://github.com/opera7133/Utatane) that shows your ins
 - **Switch to Ghost** replaces the current ghost, **Call Alongside** adds one, and **Apply Balloon** changes the balloon of a ghost that is already running.
 - **Add** (⌘O, or drop files on the window) brings in ghosts, shells, balloons and more from archives or folders.
 
+## Sorting and favorites
+
+The Sort menu in the toolbar orders the ghosts by name, author, date made, date added, last used, times opened, size, outfits, poses, amount of dialogue or favorites, in either direction. Ghosts without a value come last. Each card shows the value it's sorted by.
+
+- **Date Made** is the newest picture or description file in the ghost's folder.
+- **Last Used** and **Times Opened** come from Ghost Library itself, so they start empty.
+- **Amount of Dialogue** is the size of the ghost's script files, a rough guide to how much it says.
+
+Click the star on a ghost, or press ⌘D, to make it a favorite. The star in the toolbar shows only favorites.
+
 ## Adding content
 
 Choose any mix of files and folders. Ghost Library looks inside, works out what each thing is, and lists it with a preview before anything is installed.

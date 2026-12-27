@@ -28,7 +28,17 @@ namespace GhostLibrary
         public abstract Stream Open(string name);
         /// <summary>When the newest file inside was last changed, for telling versions apart.</summary>
         public DateTime Newest { get; protected set; }
-        protected void Seen(DateTime t) { if (t > Newest && t.Year > 1997 && t < DateTime.Now) Newest = t; }
+        readonly Dictionary<string, KeyValuePair<long, DateTime>> facts = new Dictionary<string, KeyValuePair<long, DateTime>>(StringComparer.OrdinalIgnoreCase);
+        protected void Seen(string name, long size, DateTime t)
+        {
+            bool sensible = t.Year > 1997 && t < DateTime.Now;
+            if (sensible && t > Newest) Newest = t;
+            facts[name] = new KeyValuePair<long, DateTime>(size, sensible ? t : DateTime.MinValue);
+        }
+        /// <summary>A file's unpacked size.</summary>
+        public long Weight(string name) { KeyValuePair<long, DateTime> f; return facts.TryGetValue(name, out f) ? f.Key : 0; }
+        /// <summary>When a file was last changed, or MinValue if its date can't be right.</summary>
+        public DateTime DateOf(string name) { KeyValuePair<long, DateTime> f; return facts.TryGetValue(name, out f) ? f.Value : DateTime.MinValue; }
         /// <summary>Some of it couldn't be unpacked, so it can be looked at but not installed.</summary>
         public bool Damaged;
         public virtual bool IsZip { get { return false; } }
@@ -181,7 +191,7 @@ namespace GhostLibrary
             {
                 var n = e.FullName.Replace('\\', '/');
                 while (n.StartsWith("./", StringComparison.Ordinal)) n = n.Substring(2);
-                if (n != "" && !n.EndsWith("/", StringComparison.Ordinal) && !files.ContainsKey(n)) { files[n] = e; Seen(e.LastWriteTime.DateTime); }
+                if (n != "" && !n.EndsWith("/", StringComparison.Ordinal) && !files.ContainsKey(n)) { files[n] = e; Seen(n, e.Length, e.LastWriteTime.DateTime); }
             }
         }
         public override bool IsZip { get { return true; } }
@@ -218,7 +228,7 @@ namespace GhostLibrary
                 if ((i.Attributes & FileAttributes.ReparsePoint) != 0) continue;    // a link could lead anywhere
                 var sub = i as DirectoryInfo;
                 if (sub != null) Add(sub, before + i.Name + "/", deep + 1);
-                else { files[before + i.Name] = i.FullName; Seen(i.LastWriteTime); }
+                else { files[before + i.Name] = i.FullName; Seen(before + i.Name, ((FileInfo)i).Length, i.LastWriteTime); }
                 if (files.Count > MostFiles) throw new Unusable("Holds too many files");
             }
         }

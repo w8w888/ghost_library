@@ -31,6 +31,99 @@ namespace GhostLibrary
         static void Aside(Window w) { w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -20000; w.Top = 0; w.ShowInTaskbar = false; w.ShowActivated = false; }
         static T Named<T>(Main m, string n) where T : class { return ((FrameworkElement)m.Window.Content).FindName(n) as T; }
 
+        /// <summary>Picks every way to sort on every tab, both ways, and compares neighbours by the values themselves.</summary>
+        static void Sorts(Main m)
+        {
+            var by = Named<ComboBox>(m, "SortBy"); var turn = Named<Button>(m, "Direction"); var tiles = Named<ListBox>(m, "Tiles");
+            Func<DateTime, double> day = d => d.Year > 1997 ? d.ToUniversalTime().Ticks : 0;
+            var number = new System.Collections.Generic.Dictionary<string, Func<Card, double>> { { "date made", c => day(c.Made) }, { "date added", c => day(c.Added) }, { "last used", c => day(c.Used) }, { "times opened", c => c.Times }, { "size", c => c.Size }, { "outfits", c => c.Outfits }, { "poses", c => c.Poses }, { "amount of dialogue", c => c.Script } };
+            foreach (var tab in new[] { "GhostTab", "BalloonTab", "ShellTab" })
+            {
+                Named<RadioButton>(m, tab).IsChecked = true; Pump(300);
+                int all = tiles.Items.Count;
+                for (int i = 0; i < by.Items.Count; i++)
+                {
+                    by.SelectedIndex = i; Pump(60);
+                    var what = by.Items[i].ToString().Substring("Sort by ".Length);
+                    var ok = true; var said = "";
+                    foreach (var back in new[] { false, true })
+                    {
+                        if (back) { turn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(60); }
+                        said += (back ? " / " : "") + turn.Content;
+                        var l = tiles.Items.Cast<Card>().ToList();
+                        ok &= l.Count == all;
+                        Func<Card, double> v;
+                        if (number.TryGetValue(what, out v))
+                        {
+                            var known = l.TakeWhile(c => v(c) != 0).Select(v).ToList();
+                            ok &= l.Skip(known.Count).All(c => v(c) == 0);
+                            for (int k = 1; k < known.Count; k++) ok &= back ? known[k - 1] <= known[k] : known[k - 1] >= known[k];
+                            if (!back) said += ", " + known.Count + " known, first: " + (l.Count > 0 ? l[0].Name + " " + l[0].Line : "");
+                        }
+                        else if (what != "favorites")
+                        {
+                            Func<Card, string> t = c => what == "author" ? Text.Fold(c.Author) : Text.Fold(c.Name);
+                            var known = l.TakeWhile(c => t(c) != "").Select(t).ToList();
+                            ok &= l.Skip(known.Count).All(c => t(c) == "");
+                            for (int k = 1; k < known.Count; k++) ok &= (back ? -1 : 1) * StringComparer.CurrentCulture.Compare(known[k - 1], known[k]) <= 0;
+                        }
+                    }
+                    Is(tab + " by " + what + " (" + said + ")", ok);
+                    if (tab == "GhostTab" && what == "size") { by.SelectedIndex = 0; by.SelectedIndex = i; Pump(1200); tiles.SelectedIndex = 1; Pump(1500); Shoot(m.Window, "15-by-size"); }
+                }
+                by.SelectedIndex = 0; Pump(60);
+            }
+            Named<RadioButton>(m, "GhostTab").IsChecked = true; Pump(300);
+        }
+        static T Inside<T>(DependencyObject o, Func<T, bool> test) where T : class
+        {
+            var t = o as T;
+            if (t != null && test(t)) return t;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) { t = Inside(VisualTreeHelper.GetChild(o, i), test); if (t != null) return t; }
+            return null;
+        }
+        /// <summary>Stars, use, and whether both and the order are still there the next time.</summary>
+        static Main Stars(Main m, string[] a)
+        {
+            var tiles = Named<ListBox>(m, "Tiles"); var show = Named<ComboBox>(m, "Filter"); var by = Named<ComboBox>(m, "SortBy");
+            show.SelectedItem = "Favorites"; Pump(300);
+            Is("says how to add a favorite", tiles.Items.Count == 0 && Named<TextBlock>(m, "NothingTitle").Text == "No favorites yet");
+            Shoot(m.Window, "16-no-favorites");
+            show.SelectedItem = "All"; Pump(800);
+            TilePanel.Find(tiles).SetVerticalOffset(0); Pump(500);
+            Func<int, Button> star = i => Inside<Button>(tiles.ItemContainerGenerator.ContainerFromIndex(i), b => "star".Equals(b.Tag));
+            Card one = (Card)tiles.Items[1], two = (Card)tiles.Items[4];
+            tiles.SelectedItem = null; Pump(100);
+            foreach (var i in new[] { 1, 4 }) star(i).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump(300);
+            Is("a star marks a favorite without choosing it", one.Loved && two.Loved && tiles.SelectedItem == null && star(1).Visibility == Visibility.Visible && star(2).Visibility != Visibility.Visible);
+            tiles.SelectedItem = one; Pump(500);
+            Shoot(m.Window, "17-favorites");
+            by.SelectedItem = "Sort by favorites"; Pump(300);
+            Is("favorites come first", tiles.Items.Cast<Card>().Take(2).All(c => c.Loved) && !((Card)tiles.Items[2]).Loved);
+            Named<Button>(m, "Love").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(300);
+            Is("the button in the details removes one", !one.Loved && ((Card)tiles.Items[0]) == two && tiles.SelectedItem == one);
+            m.Opened(two.Versions[0]); m.Opened(two.Versions[0]); m.Opened(one.Versions[0]);
+            Pump(1500);
+            by.SelectedItem = "Sort by times opened"; Pump(400);
+            Is("counts what was opened", ((Card)tiles.Items[0]).Key == two.Key && two.Times == 2 && two.Line == "Opened 2 times" && ((Card)tiles.Items[1]).Key == one.Key);
+            by.SelectedItem = "Sort by last used"; Pump(400);
+            Is("knows when", (DateTime.UtcNow - one.Used).TotalMinutes < 5 && tiles.Items.Cast<Card>().ToList().FindIndex(c => c.Key == one.Key) < tiles.Items.Cast<Card>().ToList().FindIndex(c => c.Key == two.Key));
+            Named<Button>(m, "Direction").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(200);
+            m.Window.Close();
+            m = new Main(Store.Load<Settings>("settings.json"));
+            Aside(m.Window); m.Window.Show();
+            Until(() => !m.Library.Busy, 120); Pump(2000);
+            tiles = Named<ListBox>(m, "Tiles");
+            var again = tiles.Items.Cast<Card>().ToList();
+            Is("remembers favorites and use", again.Single(c => c.Loved).Key == two.Key && again.First(c => c.Key == two.Key).Times == 2);
+            Is("remembers the order", (string)Named<ComboBox>(m, "SortBy").SelectedItem == "Sort by last used" && (string)Named<Button>(m, "Direction").Content == "Oldest first" && again.Last(c => c.Used.Year > 1997 && (DateTime.UtcNow - c.Used).TotalSeconds > 3).Key == one.Key);      // one that's open in SSP is later still
+            Named<ComboBox>(m, "Filter").SelectedItem = "Favorites"; Pump(500);
+            Is("shows only favorites", tiles.Items.Count == 1 && ((Card)tiles.Items[0]).Key == two.Key);
+            Named<ComboBox>(m, "Filter").SelectedItem = "All"; Pump(300);
+            return m;
+        }
+
         [STAThread]
         static int Main(string[] a)
         {
@@ -120,10 +213,13 @@ namespace GhostLibrary
             Is("scrolls to the end", TilePanel.Find(tiles).Children.Count > 0 && TilePanel.Find(tiles).Children.Count < 60);
             Shoot(m.Window, "8-end-dark");
             Theme.Use(false, Color.FromRgb(0, 103, 192));
+            Sorts(m);
+            m = Stars(m, a);
+            tiles = Named<ListBox>(m, "Tiles");
             foreach (var d in new[] { Tuple.Create("9-folders", m.Folders()), Tuple.Create("10-hidden", m.HiddenList()),
                 Tuple.Create("11-question", GhostLibrary.Main.Question(m.Window, "Install " + own.Name + "?", "It contains " + Text.Count(own.Versions[0].Programs.Count, "file") + " that can run as a program. Many old ghosts have harmless ones, but once it's open a ghost can run them. Only go on if you trust it.", own.Versions[0].Programs, "Install", "Cancel", x => { })) })
             { Aside(d.Item2); d.Item2.Show(); Pump(500); Shoot(d.Item2, d.Item1); d.Item2.Close(); }
-            m.Window.Width = 860; m.Window.Height = 480; tiles.SelectedIndex = 3; Pump(1500); Shoot(m.Window, "12-small");
+            m.Window.Width = 880; m.Window.Height = 480; tiles.SelectedIndex = 3; Pump(1500); Shoot(m.Window, "12-small");
             Named<RadioButton>(m, "ShellTab").IsChecked = true; Pump(600); tiles.SelectedIndex = 3; Pump(1500); Shoot(m.Window, "14-small-free");
             m.Window.Close();
             Console.WriteLine(bad == 0 ? "all good" : bad + " failed");

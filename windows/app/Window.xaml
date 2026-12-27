@@ -10,10 +10,21 @@
           <Border x:Name="Warn" CornerRadius="4" Padding="6,2" Background="{DynamicResource Flagged}" Visibility="Collapsed" ToolTip="{Binding WarnTip}"><TextBlock Text="{Binding Warn}" FontSize="11" Foreground="{DynamicResource Text}"/></Border>
           <Border x:Name="In" CornerRadius="4" Padding="6,2" Margin="4,0,0,0" Background="{DynamicResource Accent}" Visibility="Collapsed"><TextBlock Text="Installed" FontSize="11" Foreground="{DynamicResource OnAccent}"/></Border>
         </StackPanel>
+        <Button x:Name="Star" Tag="star" Style="{DynamicResource Quiet}" Background="{DynamicResource Card}" Padding="6,4,6,5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Focusable="False" Visibility="Hidden" ToolTip="Add to favorites" AutomationProperties.Name="Add to favorites">
+          <TextBlock x:Name="StarFace" Text="&#xE734;" FontFamily="{DynamicResource Icons}" FontSize="14"/>
+        </Button>
         <TextBlock Grid.Row="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextAlignment="Center" Margin="10,0"/>
-        <TextBlock Grid.Row="2" Text="{Binding Sub}" FontSize="12" Foreground="{DynamicResource Soft}" TextTrimming="CharacterEllipsis" TextAlignment="Center" Margin="10,1,10,9" Height="17"/>
+        <TextBlock Grid.Row="2" Text="{Binding Line}" FontSize="12" Foreground="{DynamicResource Soft}" TextTrimming="CharacterEllipsis" TextAlignment="Center" Margin="10,1,10,9" Height="17"/>
       </Grid>
       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="Star" Property="Visibility" Value="Visible"/></DataTrigger>
+        <DataTrigger Binding="{Binding Loved}" Value="True">
+          <Setter TargetName="Star" Property="Visibility" Value="Visible"/>
+          <Setter TargetName="Star" Property="ToolTip" Value="Remove from favorites"/>
+          <Setter TargetName="Star" Property="AutomationProperties.Name" Value="Remove from favorites"/>
+          <Setter TargetName="StarFace" Property="Text" Value="&#xE735;"/>
+          <Setter TargetName="StarFace" Property="Foreground" Value="#D99000"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding Installed}" Value="True"><Setter TargetName="In" Property="Visibility" Value="Visible"/></DataTrigger>
         <DataTrigger Binding="{Binding HasWarn}" Value="True"><Setter TargetName="Warn" Property="Visibility" Value="Visible"/></DataTrigger>
         <DataTrigger Binding="{Binding NoThumb}" Value="True"><Setter TargetName="None" Property="Visibility" Value="Visible"/></DataTrigger>
@@ -51,21 +62,26 @@
   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="372"/></Grid.ColumnDefinitions>
 
   <Grid Grid.ColumnSpan="2" Margin="16,12">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="1000*" MaxWidth="288"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="1000*" MaxWidth="288"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <StackPanel Orientation="Horizontal">
       <RadioButton x:Name="GhostTab" Style="{DynamicResource Segment}" GroupName="tab" IsChecked="True" Content="Ghosts" Padding="14,5"/>
       <RadioButton x:Name="BalloonTab" Style="{DynamicResource Segment}" GroupName="tab" Content="Balloons" Margin="4,0,0,0"/>
       <RadioButton x:Name="ShellTab" Style="{DynamicResource Segment}" GroupName="tab" Content="Free shells" Margin="4,0,0,0"/>
     </StackPanel>
     <TextBox x:Name="Search" Grid.Column="2" Margin="8,0,0,0" Tag="Search by name, author or file" AutomationProperties.Name="Search"/>
-    <ComboBox x:Name="Filter" Grid.Column="3" Width="150" Margin="8,0,0,0" AutomationProperties.Name="Show"/>
-    <Button x:Name="FoldersButton" Grid.Column="4" Content="Folders…" Margin="8,0,0,0"/>
+    <Button x:Name="FoldersButton" Grid.Column="3" Content="Folders…" Margin="8,0,0,0"/>
   </Grid>
 
   <Border Grid.Row="1" Background="{DynamicResource Page}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,1">
     <Grid>
-      <ListBox x:Name="Tiles" Padding="10,6,4,6" ItemTemplate="{StaticResource TileFace}" ItemContainerStyle="{StaticResource Tile}"/>
-      <StackPanel x:Name="Nothing" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Visibility="Collapsed">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal" Margin="15,10,10,0">
+        <ComboBox x:Name="Filter" Width="146" AutomationProperties.Name="Show"/>
+        <ComboBox x:Name="SortBy" Width="190" Margin="8,0,0,0" MaxDropDownHeight="420" AutomationProperties.Name="Sort"/>
+        <Button x:Name="Direction" MinWidth="104" Padding="8,5,8,6" Margin="8,0,0,0" ToolTip="Turn the order around"/>
+      </StackPanel>
+      <ListBox x:Name="Tiles" Grid.Row="1" Padding="10,6,4,6" ItemTemplate="{StaticResource TileFace}" ItemContainerStyle="{StaticResource Tile}"/>
+      <StackPanel x:Name="Nothing" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Visibility="Collapsed">
         <TextBlock x:Name="NothingTitle" FontSize="18" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
         <TextBlock x:Name="NothingText" Margin="0,8,0,16" Foreground="{DynamicResource Soft}" TextAlignment="Center" TextWrapping="Wrap"/>
         <Button x:Name="NothingButton" Style="{DynamicResource Main}" HorizontalAlignment="Center"/>
@@ -92,7 +108,11 @@
                 <TextBlock x:Name="BigNone" TextWrapping="Wrap" TextAlignment="Center" Margin="40" Foreground="{DynamicResource Text}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
               </Grid>
             </Border>
-            <TextBox x:Name="Title" Style="{DynamicResource Said}" FontSize="20" FontWeight="SemiBold" Margin="0,14,0,0"/>
+            <Grid Margin="0,14,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="Title" Style="{DynamicResource Said}" FontSize="20" FontWeight="SemiBold"/>
+              <Button x:Name="Love" Grid.Column="1" Style="{DynamicResource Quiet}" VerticalAlignment="Top" Margin="8,0,0,0" FontFamily="{DynamicResource Icons}" FontSize="18"/>
+            </Grid>
             <TextBox x:Name="About" Style="{DynamicResource Said}" Foreground="{DynamicResource Soft}" Margin="0,3,0,0"/>
             <Border x:Name="Notice" CornerRadius="6" Background="{DynamicResource Flagged}" Padding="12,9,12,10" Margin="0,12,0,0"><TextBlock x:Name="NoticeText" TextWrapping="Wrap"/></Border>
             <StackPanel x:Name="Versions" Margin="0,14,0,0">
@@ -115,6 +135,8 @@
               <TextBlock x:Name="OutfitTitle" FontWeight="SemiBold" Margin="0,0,0,4"/>
               <ListBox x:Name="Outfits" MaxHeight="284" Margin="-4,0" ItemTemplate="{StaticResource OutfitFace}" ItemContainerStyle="{StaticResource Tile}"/>
             </StackPanel>
+            <TextBlock Text="Details" FontWeight="SemiBold" Margin="0,14,0,0"/>
+            <TextBox x:Name="Facts" Style="{DynamicResource Said}" Foreground="{DynamicResource Soft}" Margin="0,3,0,0"/>
             <TextBlock Text="File" FontWeight="SemiBold" Margin="0,14,0,0"/>
             <TextBox x:Name="Place" Style="{DynamicResource Said}" Foreground="{DynamicResource Soft}" FontSize="12" Margin="0,3,0,0"/>
             <Button x:Name="ShowFile" Content="Show in its folder" HorizontalAlignment="Left" Margin="0,8,0,0"/>

@@ -11,12 +11,16 @@ using System.Windows.Media.Imaging;
 
 namespace GhostLibrary
 {
+    /// <summary>How one tab is sorted.</summary>
+    public class Sorting { public string By { get; set; } public bool Back { get; set; } public Sorting() { By = "name"; } }
+
     public class Settings
     {
         public List<string> Folders { get; set; }
         public bool OwnBalloon { get; set; }
         public string Ssp { get; set; }
-        public Settings() { Folders = new List<string>(); OwnBalloon = true; Ssp = ""; }
+        public Dictionary<string, Sorting> Sort { get; set; }      // for each tab
+        public Settings() { Sort = new Dictionary<string, Sorting>(); Folders = new List<string>(); OwnBalloon = true; Ssp = ""; }
     }
 
     /// <summary>What was found in one file, kept so it's only opened again if it changes.</summary>
@@ -60,7 +64,7 @@ namespace GhostLibrary
 
     class Library
     {
-        const int IndexVersion = 2;
+        const int IndexVersion = 3;
         public const int ThumbSize = 320;
         readonly object door = new object();
         readonly Dictionary<string, Entry> index;           // what earlier scans found
@@ -205,6 +209,13 @@ namespace GhostLibrary
                 Finder.Look(j.Path, Store.Work, (i, v) =>
                 {
                     i.Installed = j.Installed;
+                    Measure.Fill(i, v, j.Folder);
+                    i.Added = j.Folder ? Directory.GetCreationTimeUtc(j.Path) : File.GetCreationTimeUtc(j.Path);
+                    if (j.Installed && i.Kind == "ghost")
+                    {
+                        var saved = Path.Combine(j.Path, "ghost", "master", "profile", "ghost.dat");       // SSP writes it when the ghost closes
+                        if (File.Exists(saved)) i.Used = File.GetLastWriteTimeUtc(saved);
+                    }
                     if (j.Installed) i.Folder = Path.GetFileName(j.Path);
                     i.Careful = !j.Installed && j.Path.Split('\\').Any(p => p.Equals("Careful", StringComparison.OrdinalIgnoreCase));
                     i.Thumb = Name(j.Path + "|" + i.Inner + "|" + i.Root + "|" + j.Size + "|" + (j.Folder ? v.Box.Newest.Ticks : j.Ticks)) + ".png";
