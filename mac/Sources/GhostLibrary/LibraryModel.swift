@@ -80,7 +80,8 @@ final class LibraryModel: ObservableObject {
     }
 
     func caption(for ghost: LibraryGhost) -> String? {
-        sort.caption(for: ghost, facts: facts[ghost.id] ?? GhostFacts(), marks: marks)
+        if sort.needsFacts, facts[ghost.id] == nil { return "Measuring…" }
+        return sort.caption(for: ghost, facts: facts[ghost.id] ?? GhostFacts(), marks: marks)
     }
 
     func summary(of ghost: LibraryGhost) -> String {
@@ -195,6 +196,7 @@ final class LibraryModel: ObservableObject {
     // MARK: Adding
 
     func addContent() {
+        guard isLoaded, importer == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true

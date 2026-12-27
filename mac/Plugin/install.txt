@@ -2,3 +2,4 @@ charset,UTF-8
 type,plugin
 name,Ghost Library
 directory,ghost_library
+refresh,1

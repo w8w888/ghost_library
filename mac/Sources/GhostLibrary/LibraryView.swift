@@ -211,9 +211,11 @@ private struct GhostDetail: View {
 
     @ViewBuilder private var balloonPicker: some View {
         if let standard = model.library.defaultBalloon(for: ghost) {
+            // Every item in the menu reads the selection, so look it up once.
+            let selected = model.balloon(for: ghost)?.id ?? standard.balloon.id
             VStack(alignment: .leading, spacing: 4) {
                 Picker("Balloon", selection: Binding(
-                    get: { model.balloon(for: ghost)?.id ?? standard.balloon.id },
+                    get: { selected },
                     set: { model.choose(balloonID: $0, for: ghost) }
                 )) {
                     ForEach(model.library.balloons) { balloon in

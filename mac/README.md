@@ -51,6 +51,8 @@ open -a Utatane dist/ghost-library.nar
 
 Then **quit and reopen Utatane**, and choose Plugins → Ghost Library from a ghost's right-click menu.
 
+To update, do the same again: the new version replaces the old one and keeps your favorites and sorting.
+
 You can also open the window without the menu, and keep it in the Dock:
 
 ```sh

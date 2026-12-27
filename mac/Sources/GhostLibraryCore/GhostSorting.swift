@@ -134,6 +134,14 @@ public enum GhostSort: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Whether the value comes from `GhostFacts`, which takes a while with many ghosts.
+    public var needsFacts: Bool {
+        switch self {
+        case .made, .added, .size, .outfits, .poses, .dialogue: true
+        case .name, .author, .lastUsed, .timesOpened, .favorites: false
+        }
+    }
+
     /// Names start at A; everything else starts with the newest, largest or most.
     public var startsDescending: Bool { self != .name && self != .author }
 

@@ -16,14 +16,15 @@ struct GhostLibraryApp: App {
         }
         .defaultSize(width: 980, height: 680)
         .commands {
+            // Never disabled: the menu isn't updated until it's opened, so a shortcut that starts disabled would stay that way.
             CommandGroup(replacing: .newItem) {
-                Button("Add…") { model.addContent() }.keyboardShortcut("o").disabled(!model.isLoaded || model.importer != nil)
+                Button("Add…") { model.addContent() }.keyboardShortcut("o")
             }
             CommandGroup(after: .toolbar) {
                 Button(model.isSelectionFavorite ? "Remove from Favorites" : "Add to Favorites") {
                     if let ghost = model.selectedGhost { model.toggleFavorite(ghost) }
                 }
-                .keyboardShortcut("d").disabled(model.selectedGhost == nil)
+                .keyboardShortcut("d")
                 Button("Reload Library") { Task { await model.reload() } }.keyboardShortcut("r")
             }
         }

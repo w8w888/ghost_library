@@ -114,7 +114,7 @@ import Testing
         #expect(library.balloons.map(\.name) == ["Already here", "Stray"])
         #expect(FileManager.default.fileExists(atPath: support.appending(path: "Ghosts/sakura/ghost/master/日本語.txt").path))
 
-        let target = try #require(target(for: found[1], in: library.ghosts.map { GhostTarget($0) }))
+        let target = try #require(self.target(for: found[1], in: library.ghosts.map { GhostTarget($0) }))
         try installer.install(found[1], target: target)
         #expect(FileManager.default.fileExists(atPath: support.appending(path: "Ghosts/sakura/shell/dress/descript.txt").path))
         #expect(FileManager.default.fileExists(atPath: root.appending(path: "s/install.txt").path))
@@ -164,7 +164,7 @@ import Testing
         let installer = ContentInstaller(preferences: preferences)
         let found = await scanner.scan([root.appending(path: "in")]).items
         let host = GhostTarget(try #require(Library.ghost(at: found[0].directory)), directory: installer.destination(of: found[0], linking: false))
-        let target = try #require(target(for: found[1], in: [host]))
+        let target = try #require(self.target(for: found[1], in: [host]))
         #expect(throws: (any Error).self) { try installer.install(found[1], target: target) }
         try installer.install(found[0])
         try installer.install(found[1], target: target)
@@ -178,7 +178,7 @@ import Testing
         try write("new", "in/x/ghost/master/words.txt"); try write("extra", "in/x/ghost/master/more/extra.txt")
         let library = await Library.load(from: preferences)
         let found = try #require(await scanner.scan([root.appending(path: "in")]).items.first)
-        let target = try #require(target(for: found, in: library.ghosts.map { GhostTarget($0) }))
+        let target = try #require(self.target(for: found, in: library.ghosts.map { GhostTarget($0) }))
         try ContentInstaller(preferences: preferences).install(found, target: target)
         let host = support.appending(path: "Ghosts/host")
         #expect(try String(contentsOf: host.appending(path: "ghost/master/words.txt"), encoding: .utf8) == "new")
