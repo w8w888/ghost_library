@@ -1,4 +1,4 @@
-# Builds and tests both versions. Nothing is published.
+# Builds and tests the Windows version. The Mac one is tested on a Mac, with mac/build.sh --test. Nothing is published.
 name: Build
 on:
   push:
@@ -7,22 +7,6 @@ on:
 permissions:
   contents: read
 jobs:
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and test
-        run: |
-          set -o pipefail
-          # Swift 6.2 comes with Xcode 26, which isn't the one this machine starts with
-          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
-          swift --version
-          mac/build.sh --test 2>&1 | tee mac.txt || { grep -E 'error:|✘|failed' mac.txt | head -8 | sed 's/^/::error::/'; exit 1; }
-          grep -E '✔ Test run|Test run with' mac.txt | sed 's/^/::notice::/' || true
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "mac/dist/ghost_library/Ghost Library.app/Contents/Info.plist")" = "$(cat VERSION)"
-      - uses: actions/upload-artifact@v4
-        with: { name: mac, path: mac/dist/ghost-library.nar }
   windows:
     runs-on: windows-2022
     timeout-minutes: 20
