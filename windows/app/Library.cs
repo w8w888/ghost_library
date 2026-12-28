@@ -82,6 +82,7 @@ namespace GhostLibrary
         {
             var i = Store.Load<Index>("index.json");
             index = new Dictionary<string, Entry>(i.Version == IndexVersion && i.Files != null ? i.Files : new Dictionary<string, Entry>(), StringComparer.OrdinalIgnoreCase);
+            foreach (var k in index.Where(e => e.Value.Items.Any(x => x.Name == "")).Select(e => e.Key).ToList()) index.Remove(k);      // from before nameless ones were named after their file
         }
 
         public List<Item> Items { get { lock (door) return shown.Values.SelectMany(e => e.Items).ToList(); } }

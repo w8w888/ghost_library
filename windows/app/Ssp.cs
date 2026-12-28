@@ -166,6 +166,7 @@ namespace GhostLibrary
                     if (code >= 200 && code < 300) return;
                     if (code != 0 && code != 409 && code != 503 && code != 512) break;
                 }
+                StillThere();
                 Thread.Sleep(1500);
             }
             throw new Unusable(code == 409 ? "The ghost is still busy. Try again when it has finished talking."
@@ -205,7 +206,24 @@ namespace GhostLibrary
         }
         public Open Current { get { return Anyone(); } }
 
+        List<int> started = new List<int>();        // the SSP this is working with
+        string doing = "";
+        /// <summary>Stops waiting if SSP has gone. A ghost's own DLLs run inside SSP, so a faulty one takes SSP down with it.</summary>
+        void StillThere()
+        {
+            if (started.Count == 0 || Running().Intersect(started).Any()) return;
+            started.Clear();
+            throw new Unusable("SSP crashed or was closed" + doing + ". If it crashed, one of this ghost's own files probably caused it. Another version of the ghost may work, if there's one in the list. Opening any ghost from here starts SSP again.");
+        }
+
         Open Start(Action<string> say)
+        {
+            var o = Begin(say);
+            started = Running();
+            doing = "";
+            return o;
+        }
+        Open Begin(Action<string> say)
         {
             var o = Anyone();
             if (o != null) return o;
@@ -259,6 +277,7 @@ namespace GhostLibrary
             bool told = false;
             while (!test())
             {
+                StillThere();
                 // SSP shows the details of what it installed in a window like "ghost : Name", which doesn't stop anything
                 var open = c.Elapsed.TotalSeconds < 6 ? null : Messages().Values.FirstOrDefault(t => !Regex.IsMatch(t, @"^(ghost|shell|balloon|plugin|ゴースト|シェル|バルーン) : "));
                 if (open != null && !told) { say("SSP is showing a message" + (open != "" ? ", “" + Text.Cut(open, 60) + "”" : "") + ". Answer it to go on."); told = true; }
@@ -322,6 +341,7 @@ namespace GhostLibrary
                 Func<string> place = () => i.Kind == "shell" ? (Directory.Exists(System.IO.Path.Combine(into, "shell", i.Folder)) ? System.IO.Path.Combine(into, "shell", i.Folder) : null) : Where(i.Kind, i.Folder);
                 bool fresh = place() == null;
                 say("SSP is installing " + i.Name + "…");
+                doing = " while installing " + i.Name;
                 Perform(into != null ? (Func<Open>)(() => Now().FirstOrDefault(o => SamePath(o.Path, into)) ?? Anyone()) : Anyone, "\\![execute,install,path," + Text.Argument(nar) + "]", false);
                 // The plugin notes when SSP has finished. If the plugin isn't there, a new folder that has stopped growing is the sign.
                 var last = -1L;
@@ -387,6 +407,7 @@ namespace GhostLibrary
             var open = Now().FirstOrDefault(o => SamePath(o.Path, folder));
             if (open == null)
             {
+                doing = " while opening " + name;
                 say(beside ? "Calling " + name + "…" : "Changing to " + name + "…");
                 Perform(Anyone, "\\![" + (beside ? "call" : "change") + ",ghost," + Text.Argument(name) + "]", false);
                 Until(() => (open = Now().FirstOrDefault(o => SamePath(o.Path, folder))) != null, 90, name + " is installed, but hasn't appeared. If SSP is showing a message, close it and try again.", say);

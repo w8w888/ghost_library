@@ -109,6 +109,7 @@ namespace GhostLibrary
                 var item = Describe(view, kinds[r], out why);
                 if (item == null) { skipped(why); continue; }
                 item.Path = path;
+                if (item.Name == "") item.Name = System.IO.Path.GetFileNameWithoutExtension(path);      // a blank template, for example
                 item.Inner = inner;
                 item.Root = r;
                 item.AsIs = box.IsZip && inner == "" && r == "" && kinds[r].Get("type") != "" && kinds[r].Get("directory") != "" && kinds[r].Get("name") != "";
