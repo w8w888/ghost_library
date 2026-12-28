@@ -68,7 +68,9 @@
       <RadioButton x:Name="BalloonTab" Style="{DynamicResource Segment}" GroupName="tab" Content="Balloons" Margin="4,0,0,0"/>
       <RadioButton x:Name="ShellTab" Style="{DynamicResource Segment}" GroupName="tab" Content="Free shells" Margin="4,0,0,0"/>
     </StackPanel>
-    <TextBox x:Name="Search" Grid.Column="2" Margin="8,0,0,0" Tag="Search by name, author or file" AutomationProperties.Name="Search"/>
+    <TextBox x:Name="Search" Grid.Column="2" Margin="8,0,0,0" Padding="6,5,30,6" Tag="Search by name, author or file" AutomationProperties.Name="Search"/>
+    <Button x:Name="ClearSearch" Grid.Column="2" Style="{DynamicResource Quiet}" HorizontalAlignment="Right" VerticalAlignment="Center" Width="24" Height="22" Padding="0" Margin="0,0,4,0" IsTabStop="False" Visibility="Collapsed"
+            Content="&#xE711;" FontFamily="{DynamicResource Icons}" FontSize="11" Foreground="{DynamicResource Soft}" ToolTip="Clear the search (Esc)" AutomationProperties.Name="Clear the search"/>
     <Button x:Name="FoldersButton" Grid.Column="3" Content="Folders…" Margin="8,0,0,0"/>
   </Grid>
 

@@ -50,7 +50,7 @@ Safety
   Ghost Library doesn't use the internet.
 
 Keys
-  Arrows: move    Enter or double-click: open    Ctrl+F: search    Ctrl+D: favorite    F5: look through the folders again
+  Arrows: move    Enter or double-click: open    Ctrl+F: search    Esc: clear the search    Ctrl+D: favorite    F5: look through the folders again
 
 Its own files
   Settings, favorites and previews are in %LOCALAPPDATA%\GhostLibrary. You can delete that folder when you remove the plugin.

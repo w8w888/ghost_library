@@ -193,7 +193,9 @@ namespace GhostLibrary
             shellTab.Checked += tab;
             var typing = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
             typing.Tick += (o, e) => { typing.Stop(); Fill(true); };
-            search.TextChanged += (o, e) => { typing.Stop(); typing.Start(); };
+            var clear = (Button)f("ClearSearch");
+            search.TextChanged += (o, e) => { clear.Visibility = If(search.Text != ""); typing.Stop(); typing.Start(); };
+            clear.Click += (o, e) => { search.Text = ""; search.Focus(); };
             filter.SelectionChanged += (o, e) => { if (!filling) Fill(true); };
             sortBy.SelectionChanged += (o, e) =>
             {

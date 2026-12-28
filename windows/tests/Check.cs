@@ -203,7 +203,10 @@ namespace GhostLibrary
             Is("katakana finds hiragana", tiles.Items.Count == n1);
             Shoot(m.Window, "5-search");
             search.Text = "no such ghost"; Pump(600); Shoot(m.Window, "6-no-match");
-            search.Text = ""; Pump(600);
+            var clear = Named<Button>(m, "ClearSearch");
+            bool offered = clear.IsVisible;
+            clear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(600);
+            Is("the x clears the search", offered && !clear.IsVisible && search.Text == "" && tiles.Items.Count == cards.Count && System.Windows.Input.FocusManager.GetFocusedElement(m.Window) == search);
             Theme.Use(true, Color.FromRgb(0, 103, 192));
             Named<RadioButton>(m, "BalloonTab").IsChecked = true; Pump(1500);
             tiles.SelectedIndex = 7; Pump(1500);
