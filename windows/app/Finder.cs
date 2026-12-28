@@ -19,7 +19,7 @@ namespace GhostLibrary
         public string Sakura { get; set; }
         public string Kero { get; set; }
         public string Author { get; set; }
-        public string Folder { get; set; }          // the folder it installs to
+        public string Folder { get; set; }          // the folder its author chose, or the one it's in
         public string Path { get; set; }            // the file or folder on disk
         public string Inner { get; set; }           // the package inside that file, or ""
         public string Root { get; set; }            // where in the package it starts
@@ -50,6 +50,8 @@ namespace GhostLibrary
         }
         /// <summary>A shell that names no ghost, so it can go on any of them.</summary>
         public bool Free { get { return Kind == "shell" && Accepts.Count == 0; } }
+        /// <summary>The folder it installs to. Only a ghost's own DLLs have trouble with names, so only ghosts get another.</summary>
+        public string Into { get { return Kind == "ghost" && !Installed ? Plain.For(Folder) : Folder; } }
         public bool OwnBalloon { get { return Balloons.Count > 0 || BalloonName != "" || BalloonFolder != ""; } }
     }
 

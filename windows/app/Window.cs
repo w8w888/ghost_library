@@ -643,7 +643,7 @@ namespace GhostLibrary
                 bool same = Text.Fold(there) == Text.Fold(i.Name);
                 if (!Ask(Window, same ? "Replace the installed version?" : "Overwrite another " + i.Kind + "?",
                     same ? i.Name + " is already installed. This version would go over it, and what the ghost remembers may be lost."
-                         : "This installs to the folder “" + i.Folder + "”, which already holds " + (there == "" ? "something else" : there) + ". Installing would overwrite it.",
+                         : "This installs to the folder “" + i.Into + "”, which already holds " + (there == "" ? "something else" : there) + ". Installing would overwrite it.",
                     null, same ? "Replace" : "Overwrite", "Cancel")) return false;
             }
             foreach (var b in i.Balloons)

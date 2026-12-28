@@ -124,6 +124,42 @@ namespace GhostLibrary
             return m;
         }
 
+        /// <summary>Folder names old ghosts can open, and what's packed for SSP when one is changed.</summary>
+        static void Folders(string library)
+        {
+            Func<string, string, bool> gives = (from, to) => { var n = Plain.Name(from); if (n == to) return true; Console.WriteLine("      " + from + " gave " + n); return false; };
+            Is("kana folders are written as they sound", gives("みぃ", "mii") & gives("りゅうこうご", "ryuukougo") & gives("あ～ちゅ＆タマ", "a_chu_tama") & gives("ファッション", "fasshon") & gives("マッチャ", "matcha") & gives("ティー", "ti") & gives("Miku ミク 2", "Miku_miku_2"));
+            var odd = new[] { "橘花2修改增强版(CH_JP)", "⊂⌒~⊃｡Д｡）⊃", "○○", "...", "ｃｏｎ", new string('あ', 200) };
+            foreach (var s in odd) Console.WriteLine("      " + Text.Cut(s, 30) + " -> " + Plain.Name(s));
+            Is("other names stay apart", Plain.Name("橘花") != Plain.Name("屍") && Plain.Name("橘花") == Plain.Name("橘花") && odd.All(s => System.Text.RegularExpressions.Regex.IsMatch(Plain.Name(s), "^[A-Za-z0-9][A-Za-z0-9_.-]{1,45}$") && Box.SafeName(Plain.Name(s) + "/x")));
+            Is("a name Windows can write is kept", Plain.Fits("みぃ", Text.Sjis) && !Plain.Fits("みぃ", System.Text.Encoding.GetEncoding(1252)) && Plain.For("emily4") == "emily4" && Plain.For("a b (c)") == "a b (c)");
+            Is("only ghosts that aren't installed get another", new Item { Kind = "balloon", Folder = "みぃ" }.Into == "みぃ" && new Item { Kind = "ghost", Folder = "みぃ", Installed = true }.Into == "みぃ");
+            if (System.Text.Encoding.Default.CodePage != 1252 || !Directory.Exists(library)) return;
+            Store.Home = Path.Combine(pictures, "folders");
+            Directory.CreateDirectory(Store.Work);
+            foreach (var file in Directory.GetFiles(library, "みぃ*.lzh", SearchOption.AllDirectories))
+            {
+                Item i = null, j = null;
+                Finder.Look(file, Store.Work, (x, v) => { if (x.Kind == "ghost") i = x; }, s => { });
+                var nar = Ssp.Prepare(i, null);
+                bool same = true; string note = ""; int extra = 0;
+                Finder.Look(nar, Store.Work, (x, v) =>
+                {
+                    j = x;
+                    using (var box = Finder.Open(i, Store.Work))
+                    {
+                        var old = new View(box, i.Root);
+                        same = old.Names.Where(n => n.ToLowerInvariant() != "install.txt").All(n => old.Read(n).SequenceEqual(v.Read(n) ?? new byte[0]));
+                        extra = v.Names.Count() - old.Names.Count();
+                    }
+                    note = Text.Decode(v.Read(Plain.NoteFile));
+                }, s => { });
+                Is("packs " + Path.GetFileName(file) + " for " + i.Into + " with a note, and every other file the same", i.Folder == "みぃ" && i.Into == "mii" && j.Folder == "mii" && j.Name == i.Name && same && extra == 1 && note.Contains("Original folder:  みぃ") && note.Contains("This folder:      mii") && note.Contains(Path.GetFileName(file)));
+                File.WriteAllText(Path.Combine(pictures, "note.txt"), note);
+                File.Delete(nar);
+            }
+        }
+
         [STAThread]
         static int Main(string[] a)
         {
@@ -132,6 +168,7 @@ namespace GhostLibrary
             Is("names are written the way SSP reads them", Text.Argument("a[b]\\50%m\r\n,c") == "\"a[b]\\50%m,c\"" && Text.Argument("say \"hi\"") == "\"say \"\"hi\"\"\"");
             Is("names can't act as script", refused("a\"]\\![x]") && refused("a\" ]\\![x]"));
             Is("unsafe names are noticed", !Box.SafeName("../x") && !Box.SafeName("a/../../x") && !Box.SafeName("C:/x") && !Box.SafeName("/x") && !Box.SafeName("a/nul.txt") && Box.SafeName("a/b..c.png"));
+            Folders(a.Length > 2 ? a[2] : "");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += (o, e) => { Is("no errors: " + e.Exception, false); e.Handled = true; };
             Theme.Load();

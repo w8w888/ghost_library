@@ -286,12 +286,13 @@ namespace GhostLibrary
             }
         }
 
-        /// <summary>A copy SSP can install. Unusual packages are repacked as a normal .nar, with nothing in them changed except, for a free shell, a name like "master" or one the ghost already uses.</summary>
-        static string Prepare(Item i, string into)
+        /// <summary>A copy SSP can install. Unusual packages are repacked as a normal .nar, with nothing in them changed except the folder name if old ghosts can't open it and, for a free shell, a name like "master" or one the ghost already uses.</summary>
+        public static string Prepare(Item i, string into)
         {
             Directory.CreateDirectory(Store.Work);
             var nar = System.IO.Path.Combine(Store.Work, Guid.NewGuid().ToString("N") + ".nar");
-            if (i.AsIs) { File.Copy(i.Path, nar); File.SetAttributes(nar, FileAttributes.Normal); return nar; }
+            bool moved = i.Into != i.Folder;
+            if (i.AsIs && !moved) { File.Copy(i.Path, nar); File.SetAttributes(nar, FileAttributes.Normal); return nar; }
             using (var box = Finder.Open(i, Store.Work))
             {
                 if (!box.Safe) throw new Unusable("Its files have unsafe names.");
@@ -300,21 +301,24 @@ namespace GhostLibrary
                 using (var z = new ZipArchive(File.Create(nar), ZipArchiveMode.Create, false, sjis ? Text.Sjis : Encoding.UTF8))
                 {
                     var install = v.Pairs("install.txt");
-                    bool ready = install.Get("type") != "" && install.Get("name") != "" && install.Get("directory") != "" && Finder.FolderName(install.Get("directory")) == i.Folder
+                    bool ready = install.Get("type") != "" && install.Get("name") != "" && install.Get("directory") != "" && Finder.FolderName(install.Get("directory")) == i.Into
                         && (i.Kind != "shell" || install.Get("accept") == i.Accepts.FirstOrDefault());
                     if (!ready)
                     {
-                        // It never had a complete install.txt, or it's a free shell going on a ghost, so write one that fits
-                        var lines = new List<string> { "charset,UTF-8", "type," + i.Kind, "name," + i.Name, "directory," + i.Folder };
+                        // It never had a complete install.txt, it needs another folder, or it's a free shell going on a ghost, so write one that fits
+                        var lines = new List<string> { "charset,UTF-8", "type," + i.Kind, "name," + (moved && install.Get("name") != "" ? install.Get("name") : i.Name), "directory," + i.Into };
                         if (i.Kind == "shell") lines.Add("accept," + i.Accepts[0]);
                         lines.AddRange(install.Where(p => !new[] { "charset", "type", "name", "directory", "accept" }.Contains(p.Key.ToLowerInvariant())).Select(p => p.Key + "," + p.Value));
                         using (var w = new StreamWriter(z.CreateEntry("install.txt").Open(), new UTF8Encoding(false))) w.Write(string.Join("\r\n", lines) + "\r\n");
                     }
+                    if (moved)
+                        using (var w = new StreamWriter(z.CreateEntry(Plain.NoteFile).Open(), new UTF8Encoding(true)))
+                            w.Write(Plain.Note(i.Name, i.Folder, i.Into, System.IO.Path.GetFileName(i.Path) + (i.Inner != "" ? " > " + i.Inner : "")));
                     var called = Text.Fold(v.Pairs("descript.txt").Get("name"));
                     bool taken = into != null && !ready && called != "" && (called == "master" || Directory.GetDirectories(System.IO.Path.Combine(into, "shell")).Any(d => !SamePath(d, System.IO.Path.Combine(into, "shell", i.Folder)) && Text.Fold(NameIn(d, "descript.txt")) == called));
                     foreach (var n in v.Names)
                     {
-                        if (!ready && n.ToLowerInvariant() == "install.txt") continue;
+                        if (!ready && n.ToLowerInvariant() == "install.txt" || moved && n.ToLowerInvariant() == Plain.NoteFile) continue;
                         if (taken && n.ToLowerInvariant() == "descript.txt") { using (var to = z.CreateEntry(n).Open()) { var d = Renamed(v.Read(n), i.Folder); to.Write(d, 0, d.Length); } continue; }
                         using (var from = box.Open(i.Root + n))
                         using (var to = z.CreateEntry(n, CompressionLevel.Fastest).Open()) from.CopyTo(to);
@@ -338,7 +342,7 @@ namespace GhostLibrary
             {
                 var note = System.IO.Path.Combine(PluginFolder, "ssp_installed.txt");
                 var before = File.GetLastWriteTimeUtc(note);
-                Func<string> place = () => i.Kind == "shell" ? (Directory.Exists(System.IO.Path.Combine(into, "shell", i.Folder)) ? System.IO.Path.Combine(into, "shell", i.Folder) : null) : Where(i.Kind, i.Folder);
+                Func<string> place = () => i.Kind == "shell" ? (Directory.Exists(System.IO.Path.Combine(into, "shell", i.Folder)) ? System.IO.Path.Combine(into, "shell", i.Folder) : null) : Where(i.Kind, i.Into);
                 bool fresh = place() == null;
                 say("SSP is installing " + i.Name + "…");
                 doing = " while installing " + i.Name;
@@ -375,7 +379,7 @@ namespace GhostLibrary
         /// <summary>The name of the ghost already in the folder this one would be installed to, or null if it's free.</summary>
         public string Occupant(Item i)
         {
-            var at = Where(i.Kind, i.Folder);
+            var at = Where(i.Kind, i.Into);
             return at == null ? null : NameIn(at, i.Kind == "ghost" ? "ghost/master/descript.txt" : "descript.txt");
         }
 

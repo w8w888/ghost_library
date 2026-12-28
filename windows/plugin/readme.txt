@@ -36,6 +36,11 @@ Balloons
   A ghost gets its own balloon when you open it: the one it asks for, or the one that comes with it. If that balloon is a
   separate file in your folders, it's installed too. To keep the balloon you're using, untick "Give each ghost its own balloon".
 
+Folder names
+  Old ghosts can't find their own files if Windows isn't set to the language of their folder's name, and then stay invisible.
+  Ghost Library installs those to a folder in plain letters, such as "mii" for "みぃ", and puts "folder name changed.txt" in it
+  to say what the original name was. The ghost itself keeps its name.
+
 Outfits
   Shells are listed under the ghost they were made for. Pick one, then press the button to open the ghost in it.
 
