@@ -125,6 +125,56 @@ namespace GhostLibrary
         }
 
         /// <summary>Folder names old ghosts can open, and what's packed for SSP when one is changed.</summary>
+        /// <summary>A small ghost package: the engine under a name, its descript.txt and one dictionary.</summary>
+        static string Old(string file, string engine, string dll, byte[] descript, byte[] words)
+        {
+            var nar = Path.Combine(Store.Work, file);
+            File.Delete(nar);
+            using (var z = new System.IO.Compression.ZipArchive(File.Create(nar), System.IO.Compression.ZipArchiveMode.Create))
+                foreach (var f in new[] { Tuple.Create("install.txt", Text.Sjis.GetBytes("type,ghost\r\nname,Old\r\ndirectory,old\r\n")), Tuple.Create("ghost/master/descript.txt", descript), Tuple.Create("ghost/master/words.txt", words),
+                    Tuple.Create("ghost/master/" + engine, File.ReadAllBytes(Path.Combine(here, dll))), Tuple.Create("shell/master/descript.txt", Text.Sjis.GetBytes("type,shell\r\nname,master\r\n")) })
+                    using (var to = z.CreateEntry(f.Item1).Open()) to.Write(f.Item2, 0, f.Item2.Length);
+            return nar;
+        }
+        static readonly string here = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+
+        static void Charsets()
+        {
+            Store.Home = Path.Combine(pictures, "charsets");
+            Directory.CreateDirectory(Store.Work);
+            var english = System.Text.Encoding.GetEncoding(1252);
+            byte[] plain = Text.Sjis.GetBytes("type,ghost\r\nname,古い\r\nsakura.name,そうですね"), words = Text.Sjis.GetBytes("こんにちは、そうですね");
+            Func<string, byte[], byte[], System.Text.Encoding, Charset> test = (dll, d, w, e) => { using (var box = Box.Open(Old("a.nar", "shiori.dll", dll, d, w), Store.Work)) return Charset.For(new View(box, ""), e); };
+            var c = test("old_shiori.dll", plain, words, english);
+            Is("an old engine that names no charset gets the helper", c != null && c.Dll.SequenceEqual(File.ReadAllBytes(Path.Combine(here, "shift_jis.dll"))) && Text.Decode(c.List).StartsWith("shiori.dll\r\n"));
+            Is("descript.txt gets one line and keeps the rest", c != null && c.Descript.SequenceEqual(plain.Concat(Text.Sjis.GetBytes("\r\nshiori,shift_jis.dll\r\n"))));
+            c = test("old_shiori_version.dll", plain, words, english);
+            Is("one with getversion gets the helper that has it", c != null && c.Dll.SequenceEqual(File.ReadAllBytes(Path.Combine(here, "shift_jis_version.dll"))));
+            Is("nothing is added on a Japanese Windows", test("old_shiori.dll", plain, words, Text.Sjis) == null);
+            Is("an engine that names a charset is left alone", test("shift_jis.dll", plain, words, english) == null);
+            Is("a program that isn't an engine is left alone", test("ghost_library.dll", plain, words, english) == null);
+            byte[] kr = System.Text.Encoding.GetEncoding(949).GetBytes("type,ghost\r\nname,안녕하세요"), fr = english.GetBytes("type,ghost\r\nname,Été à la plage"), cn = System.Text.Encoding.GetEncoding(936).GetBytes("type,ghost\r\nname,你好我是中文"), u = System.Text.Encoding.UTF8.GetBytes("type,ghost\r\nname,そうですね");
+            Is("Korean, Chinese, French and UTF-8 ghosts are left alone", new[] { kr, fr, cn, u }.All(d => test("old_shiori.dll", d, d, english) == null));
+            var named = Text.Sjis.GetString(Charset.Named(Text.Sjis.GetBytes("name,みぃ\r\nShiori , own.dll\r\nshiori.version,2.5\r\n")));
+            Is("an engine named in descript.txt is replaced there", named == "name,みぃ\r\nshiori,shift_jis.dll\r\nshiori.version,2.5\r\n");
+            if (System.Text.Encoding.Default.CodePage == 932) return;
+            var nar = Old("b.nar", "own.dll", "old_shiori.dll", Text.Sjis.GetBytes("type,ghost\r\nname,古い\r\nshiori,own.dll\r\n"), words);
+            Item i = null; bool right = false;
+            Finder.Look(nar, Store.Work, (x, v) => i = x, s => { });
+            var made = Ssp.Prepare(i, null);
+            using (var box = Box.Open(made, Store.Work))
+            {
+                var v = new View(box, "");
+                right = i.AsIs && v.Pairs("ghost/master/descript.txt").Get("shiori") == Charset.Helper && Text.Decode(v.Read("ghost/master/" + Charset.ListFile)).StartsWith("own.dll\r\n") && v.Has("ghost/master/" + Charset.Helper) && v.Names.Count == 7;
+            }
+            Is("the package SSP gets has the helper in it", right);
+            var other = Old("c.nar", "shiori.dll", "shift_jis.dll", plain, words);
+            Finder.Look(other, Store.Work, (x, v) => i = x, s => { });
+            var copy = Ssp.Prepare(i, null);
+            Is("a package that needs nothing is copied as it is", File.ReadAllBytes(copy).SequenceEqual(File.ReadAllBytes(other)));
+            File.Delete(made); File.Delete(copy);
+        }
+
         static void Folders(string library)
         {
             Func<string, string, bool> gives = (from, to) => { var n = Plain.Name(from); if (n == to) return true; Console.WriteLine("      " + from + " gave " + n); return false; };
@@ -142,19 +192,21 @@ namespace GhostLibrary
                 Item i = null, j = null;
                 Finder.Look(file, Store.Work, (x, v) => { if (x.Kind == "ghost") i = x; }, s => { });
                 var nar = Ssp.Prepare(i, null);
-                bool same = true; string note = ""; int extra = 0;
+                bool same = true, helped = false; string note = ""; int extra = 0;
                 Finder.Look(nar, Store.Work, (x, v) =>
                 {
                     j = x;
                     using (var box = Finder.Open(i, Store.Work))
                     {
                         var old = new View(box, i.Root);
-                        same = old.Names.Where(n => n.ToLowerInvariant() != "install.txt").All(n => old.Read(n).SequenceEqual(v.Read(n) ?? new byte[0]));
+                        same = old.Names.Where(n => n.ToLowerInvariant() != "install.txt" && n.ToLowerInvariant() != "ghost/master/descript.txt").All(n => old.Read(n).SequenceEqual(v.Read(n) ?? new byte[0]));
                         extra = v.Names.Count() - old.Names.Count();
                     }
                     note = Text.Decode(v.Read(Plain.NoteFile));
+                    helped = v.Pairs("ghost/master/descript.txt").Get("shiori") == Charset.Helper && Text.Decode(v.Read("ghost/master/" + Charset.ListFile)).StartsWith("shiori.dll\r\n")
+                        && Charset.Exports(v.Read("ghost/master/" + Charset.Helper)).Contains("getversion");
                 }, s => { });
-                Is("packs " + Path.GetFileName(file) + " for " + i.Into + " with a note, and every other file the same", i.Folder == "みぃ" && i.Into == "mii" && j.Folder == "mii" && j.Name == i.Name && same && extra == 1 && note.Contains("Original folder:  みぃ") && note.Contains("This folder:      mii") && note.Contains(Path.GetFileName(file)));
+                Is("packs " + Path.GetFileName(file) + " for " + i.Into + " with a note and the helper for her Japanese, and every other file the same", i.Folder == "みぃ" && i.Into == "mii" && j.Folder == "mii" && j.Name == i.Name && same && extra == 3 && helped && note.Contains("Original folder:  みぃ") && note.Contains("This folder:      mii") && note.Contains(Path.GetFileName(file)));
                 File.WriteAllText(Path.Combine(pictures, "note.txt"), note);
                 File.Delete(nar);
             }
@@ -168,6 +220,7 @@ namespace GhostLibrary
             Is("names are written the way SSP reads them", Text.Argument("a[b]\\50%m\r\n,c") == "\"a[b]\\50%m,c\"" && Text.Argument("say \"hi\"") == "\"say \"\"hi\"\"\"");
             Is("names can't act as script", refused("a\"]\\![x]") && refused("a\" ]\\![x]"));
             Is("unsafe names are noticed", !Box.SafeName("../x") && !Box.SafeName("a/../../x") && !Box.SafeName("C:/x") && !Box.SafeName("/x") && !Box.SafeName("a/nul.txt") && Box.SafeName("a/b..c.png"));
+            Charsets();
             Folders(a.Length > 2 ? a[2] : "");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += (o, e) => { Is("no errors: " + e.Exception, false); e.Handled = true; };

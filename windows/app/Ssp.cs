@@ -286,15 +286,18 @@ namespace GhostLibrary
             }
         }
 
-        /// <summary>A copy SSP can install. Unusual packages are repacked as a normal .nar, with nothing in them changed except the folder name if old ghosts can't open it and, for a free shell, a name like "master" or one the ghost already uses.</summary>
+        /// <summary>A copy SSP can install. Unusual packages are repacked as a normal .nar, with nothing in them changed except the folder name if old ghosts can't open it, the script engine's text format if it doesn't say (Charset.cs) and, for a free shell, a name like "master" or one the ghost already uses.</summary>
         public static string Prepare(Item i, string into)
         {
             Directory.CreateDirectory(Store.Work);
             var nar = System.IO.Path.Combine(Store.Work, Guid.NewGuid().ToString("N") + ".nar");
             bool moved = i.Into != i.Folder;
-            if (i.AsIs && !moved) { File.Copy(i.Path, nar); File.SetAttributes(nar, FileAttributes.Normal); return nar; }
+            Func<string> same = () => { File.Copy(i.Path, nar); File.SetAttributes(nar, FileAttributes.Normal); return nar; };
+            if (i.AsIs && !moved && i.Kind != "ghost") return same();
             using (var box = Finder.Open(i, Store.Work))
             {
+                var charset = i.Kind == "ghost" && box.Safe ? Charset.For(new View(box, i.Root), Encoding.Default) : null;
+                if (i.AsIs && !moved && charset == null) return same();
                 if (!box.Safe) throw new Unusable("Its files have unsafe names.");
                 var v = new View(box, i.Root);
                 bool sjis = v.Names.All(n => Text.Sjis.GetString(Text.Sjis.GetBytes(n)) == n);
@@ -316,8 +319,13 @@ namespace GhostLibrary
                             w.Write(Plain.Note(i.Name, i.Folder, i.Into, System.IO.Path.GetFileName(i.Path) + (i.Inner != "" ? " > " + i.Inner : "")));
                     var called = Text.Fold(v.Pairs("descript.txt").Get("name"));
                     bool taken = into != null && !ready && called != "" && (called == "master" || Directory.GetDirectories(System.IO.Path.Combine(into, "shell")).Any(d => !SamePath(d, System.IO.Path.Combine(into, "shell", i.Folder)) && Text.Fold(NameIn(d, "descript.txt")) == called));
+                    const string master = "ghost/master/";
+                    if (charset != null)
+                        foreach (var f in new[] { Tuple.Create(Charset.Helper, charset.Dll), Tuple.Create(Charset.ListFile, charset.List) })
+                            using (var to = z.CreateEntry(master + f.Item1).Open()) to.Write(f.Item2, 0, f.Item2.Length);
                     foreach (var n in v.Names)
                     {
+                        if (charset != null && n.ToLowerInvariant() == master + "descript.txt") { using (var to = z.CreateEntry(n).Open()) to.Write(charset.Descript, 0, charset.Descript.Length); continue; }
                         if (!ready && n.ToLowerInvariant() == "install.txt" || moved && n.ToLowerInvariant() == Plain.NoteFile) continue;
                         if (taken && n.ToLowerInvariant() == "descript.txt") { using (var to = z.CreateEntry(n).Open()) { var d = Renamed(v.Read(n), i.Folder); to.Write(d, 0, d.Length); } continue; }
                         using (var from = box.Open(i.Root + n))

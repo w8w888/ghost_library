@@ -41,6 +41,12 @@ Folder names
   Ghost Library installs those to a folder in plain letters, such as "mii" for "みぃ", and puts "folder name changed.txt" in it
   to say what the original name was. The ghost itself keeps its name.
 
+Japanese text
+  Some old ghosts don't tell SSP their text is Japanese. If Windows isn't set to Japanese, it comes out as symbols, and SSP's
+  charset setting doesn't help. When Ghost Library installs one of those, it adds a small helper, shift_jis.dll, that tells SSP.
+  shift_jis.txt beside it, in the ghost's ghost\master folder, explains it and how to undo it. Nothing the ghost says is changed.
+  If the symbols come back after the ghost has updated itself from the internet, delete the ghost and install it from here again.
+
 Outfits
   Shells are listed under the ghost they were made for. Pick one, then press the button to open the ghost in it.
 
