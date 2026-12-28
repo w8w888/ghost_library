@@ -41,7 +41,7 @@ namespace GhostLibrary
         {
             new Order { Id = "name", Name = "name", First = "A to Z", Last = "Z to A", Kinds = "ghost balloon shell", Value = c => c.Order },
             new Order { Id = "author", Name = "author", First = "A to Z", Last = "Z to A", Kinds = "ghost balloon shell", Value = c => c.Author == "" ? null : Text.Fold(c.Author), Show = c => c.Author == "" ? "Author not known" : c.Author },
-            new Order { Id = "made", Name = "date made", First = "Newest first", Last = "Oldest first", Down = true, Kinds = "ghost balloon shell", Value = c => Some(c.Made), Show = c => Day(c.Made, "Date not known") },
+            new Order { Id = "made", Name = "date published", First = "Newest first", Last = "Oldest first", Down = true, Kinds = "ghost balloon shell", Value = c => Some(c.Released.Day), Show = c => Day(c.Released.Day, "Date not known") },
             new Order { Id = "added", Name = "date added", First = "Newest first", Last = "Oldest first", Down = true, Kinds = "ghost balloon shell", Value = c => Some(c.Added), Show = c => Day(c.Added, "Date not known") },
             new Order { Id = "used", Name = "last used", First = "Newest first", Last = "Oldest first", Down = true, Kinds = "ghost balloon shell", Value = c => Some(c.Used), Show = c => Day(c.Used, "Not used yet") },
             new Order { Id = "times", Name = "times opened", First = "Most first", Last = "Fewest first", Down = true, Kinds = "ghost balloon shell", Value = c => Some(c.Times), Show = c => c.Times == 0 ? "Not opened here yet" : "Opened " + Text.Count(c.Times, "time") },
@@ -65,7 +65,8 @@ namespace GhostLibrary
         /// <summary>The lines about one version in the details.</summary>
         public static string Facts(Card c, Item i)
         {
-            var all = new List<string> { "Made: " + Day(i.Date, "not known"), "Added: " + Day(i.Added, "not known"),
+            var all = new List<string> { "Published: " + Day(c.Released.Day, "not known") + (c.Released.Why != "" ? "\n   " + c.Released.Why : ""),
+                "This copy's newest file: " + Day(i.Date, "not known"), "Added to this computer: " + Day(i.Added, "not known"),
                 "Last used: " + Day(c.Used, "not yet") + (c.Times > 0 ? ", opened from here " + Text.Count(c.Times, "time") : ""), "Size: " + (i.Size == 0 ? "not known" : Weight(i.Size) + " unpacked") };
             if (i.Kind != "balloon") all.Add("Poses: " + i.Poses);
             if (i.Kind == "ghost") all.Add("Dialogue: " + (i.Script == 0 ? "none found" : Weight(i.Script)));

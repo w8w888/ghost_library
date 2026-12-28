@@ -73,6 +73,8 @@ namespace GhostLibrary
         int scan;
         public int Total, Done;
         public bool Busy;
+        /// <summary>When things were published. Replaced as a whole when the database changes.</summary>
+        public volatile Dates Dates = new Dates();
         /// <summary>Raised on a background thread whenever there's something new to show.</summary>
         public event Action Changed = () => { };
 
@@ -100,6 +102,8 @@ namespace GhostLibrary
 
         void Run(int mine, string[] ghosts, string[] balloons, string[] added)
         {
+            var dates = Dates.Find(added, Dates);
+            if (dates != Dates) { Dates = dates; Changed(); }
             var jobs = new List<Job>();
             var bad = new List<Skip>();
             foreach (var f in ghosts.Concat(balloons)) foreach (var d in Folders(f)) jobs.Add(new Job { Path = d, Folder = true, Installed = true });
@@ -217,6 +221,7 @@ namespace GhostLibrary
                         if (File.Exists(saved)) i.Used = File.GetLastWriteTimeUtc(saved);
                     }
                     if (j.Installed) i.Folder = Path.GetFileName(j.Path);
+                    if (j.Installed && i.Date.ToUniversalTime() > i.Added.AddDays(-1)) i.Date = DateTime.MinValue;      // the day it was installed, not the day it was made
                     i.Careful = !j.Installed && j.Path.Split('\\').Any(p => p.Equals("Careful", StringComparison.OrdinalIgnoreCase));
                     i.Thumb = Name(j.Path + "|" + i.Inner + "|" + i.Root + "|" + j.Size + "|" + (j.Folder ? v.Box.Newest.Ticks : j.Ticks)) + ".png";
                     var file = Path.Combine(Store.Thumbs, i.Thumb);
@@ -265,23 +270,6 @@ namespace GhostLibrary
                 if (p != null) return Pic.Stand(new[] { p.Trim() }, most);
             }
             return null;
-        }
-        /// <summary>The same, straight from the file, for showing one item large. Null if it can't be drawn.</summary>
-        public static BitmapSource Preview(Item i, string outfit, int most, out BitmapSource balloon)
-        {
-            balloon = null;
-            try
-            {
-                using (var box = Finder.Open(i, Store.Work))
-                {
-                    var v = new View(box, i.Root);
-                    if (i.Kind == "ghost" && i.BalloonAt != "") balloon = Balloon.Pair(v.In(i.BalloonAt), most, false);
-                    return Preview(i, v, outfit, most);
-                }
-            }
-            catch (Unusable) { return null; }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
         }
     }
 }

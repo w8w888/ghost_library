@@ -36,7 +36,7 @@ namespace GhostLibrary
         {
             var by = Named<ComboBox>(m, "SortBy"); var turn = Named<Button>(m, "Direction"); var tiles = Named<ListBox>(m, "Tiles");
             Func<DateTime, double> day = d => d.Year > 1997 ? d.ToUniversalTime().Ticks : 0;
-            var number = new System.Collections.Generic.Dictionary<string, Func<Card, double>> { { "date made", c => day(c.Made) }, { "date added", c => day(c.Added) }, { "last used", c => day(c.Used) }, { "times opened", c => c.Times }, { "size", c => c.Size }, { "outfits", c => c.Outfits }, { "poses", c => c.Poses }, { "amount of dialogue", c => c.Script } };
+            var number = new System.Collections.Generic.Dictionary<string, Func<Card, double>> { { "date published", c => day(c.Released.Day) }, { "date added", c => day(c.Added) }, { "last used", c => day(c.Used) }, { "times opened", c => c.Times }, { "size", c => c.Size }, { "outfits", c => c.Outfits }, { "poses", c => c.Poses }, { "amount of dialogue", c => c.Script } };
             foreach (var tab in new[] { "GhostTab", "BalloonTab", "ShellTab" })
             {
                 Named<RadioButton>(m, tab).IsChecked = true; Pump(300);
@@ -174,6 +174,19 @@ namespace GhostLibrary
             Is("shows the outfits", Named<ListBox>(m, "Outfits").Items.Count >= bySakura.Count());
             Is("shows the chosen ghost large", Named<Image>(m, "Big").Source != null);
             Shoot(m.Window, "3-outfits");
+            // A package that's slow to unpack mustn't leave the next ones without a picture
+            Func<Card, bool> packed = x => { var e = Path.GetExtension(x.Versions[0].Path).ToLowerInvariant(); return !x.Versions[0].Installed && x.Versions[0].Thumb != "" && (e == ".rar" || e == ".7z" || e == ".lzh"); };
+            var heavy = cards.Where(packed).OrderByDescending(x => new FileInfo(x.Versions[0].Path).Length).Take(4).ToList();
+            var light = cards.First(x => !packed(x) && x.Versions[0].Thumb != "" && x.Versions[0].Outfits.Count > 2 && x.Versions[0].Size < 10 << 20);
+            foreach (var x in heavy) { tiles.SelectedItem = x; Pump(150); Is("a picture at once: " + x.Name, Named<Image>(m, "Big").Source != null); }
+            tiles.SelectedItem = light;
+            var wearing = Named<ListBox>(m, "Outfits");
+            Is("the next one isn't held up by them", Until(() => !Named<TextBlock>(m, "OutfitTitle").Text.Contains("Loading") && wearing.Items.Cast<Wearable>().Where(x => x.Pack == null).All(x => x.Thumb != null), 5));
+            wearing.SelectedIndex = 1; Pump(1000);
+            Is("shows a chosen outfit large", Named<Image>(m, "Big").Source != null);
+            Console.WriteLine("      " + m.Library.Dates.Count + " dates in the database, " + cards.Count(x => x.Released.Day.Year > 1997) + " ghosts with one");
+            Is("the day something was installed isn't its date", m.Library.Items.Where(i => i.Installed).All(i => i.Date.Year < 1998 || i.Date.ToUniversalTime() <= i.Added.AddDays(-1)));
+            Is("the details say when it was published", Named<TextBox>(m, "Facts").Text.StartsWith("Published: ") && cards.Count(x => x.Released.Day.Year > 1997) > cards.Count * 9 / 10);
             var own = cards.First(x => x.Versions[0].Balloons.Count > 0 && x.Versions[0].Programs.Count > 0 && x.Versions[0].Kero != "");
             tiles.SelectedItem = own; tiles.ScrollIntoView(own);
             Pump(2500);

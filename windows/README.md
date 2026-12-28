@@ -13,6 +13,7 @@ C# compiler that comes with Windows, and the DLL with Zig (`python3 -m venv .too
 - `app/Box.cs`: opens packages by content, never by name. `app/Finder.cs`: decides what's inside.
 - `app/Shell.cs`, `app/Balloon.cs`, `app/Pic.cs`: draw the previews.
 - `app/Measure.cs`: size, dates, poses and dialogue of a package. `app/Order.cs`: the ways to sort. Favorites and use are in `marks.json`.
+- `app/Dates.cs`: when things were published, read from `ghost_database.xlsx` if it's next to the `ghost_library` folder or up to three folders above an added one. It's only read, never changed.
 - `app/Library.cs`: scanning and its cache. `app/Ssp.cs`: installing and switching. `app/Window.cs`: the window.
 - `tests/Check.cs` opens the window off screen and saves pictures of it. `tests/Drive.cs` works a running SSP: use a copy, not your own.
 
@@ -24,4 +25,5 @@ C# compiler that comes with Windows, and the DLL with Zig (`python3 -m venv .too
 - Read `SakuraUnicode`, not `Sakura`: the old list loses Japanese names when Windows isn't set to Japanese.
 - SSP runs only once. If another copy is open, commands go to that one, so `Drive.exe` stops when it finds one.
 - "Last used" is the date of `ghost/master/profile/ghost.dat`, which SSP writes when a ghost closes, or when it was opened from here if that's later.
+- Some packages take half a minute to unpack. The details show the saved small picture first, and three threads draw the large ones, giving up on what's no longer chosen.
 - Run test programs from a Windows folder; they stall when started from a WSL one.

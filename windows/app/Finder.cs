@@ -64,11 +64,11 @@ namespace GhostLibrary
         static readonly Regex bundled = new Regex(@"^balloon([0-9]*)\.directory$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>Opens the box an item came from.</summary>
-        public static Box Open(Item i, string work)
+        public static Box Open(Item i, string work, Func<bool> stop = null)
         {
-            var box = Box.Open(i.Path, work);
+            var box = Box.Open(i.Path, work, stop);
             if (i.Inner == "") return box;
-            using (box) return Box.Open(box.Read(i.Inner), work);
+            using (box) return Box.Open(box.Read(i.Inner), work, stop);
         }
 
         /// <summary>Finds everything in a file or folder. found gets each item while its box is open, so previews can be made.</summary>

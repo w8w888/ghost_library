@@ -77,7 +77,8 @@ namespace GhostLibrary
         }
 
         /// <summary>Opens a file or folder on disk.</summary>
-        public static Box Open(string path, string work)
+        /// <param name="stop">Asked while it unpacks. When it says true, that's given up.</param>
+        public static Box Open(string path, string work, Func<bool> stop = null)
         {
             if (Directory.Exists(path)) return new FolderBox(path);
             var head = new byte[8];
@@ -92,16 +93,16 @@ namespace GhostLibrary
                 if (zip != null) return zip;
             }
             if (size > (kind == "exe" ? 200L << 20 : 1L << 30)) throw new Unusable("Too large to look inside");
-            return Tar(to => File.Copy(path, to), kind, work);
+            return Tar(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), kind, work, stop);
         }
 
         /// <summary>Opens a package that was inside another one.</summary>
-        public static Box Open(byte[] b, string work)
+        public static Box Open(byte[] b, string work, Func<bool> stop = null)
         {
             if (b == null) throw new Unusable("The package inside is too large");
             var kind = KindOf(b.Take(8).ToArray());
             if (kind == "") throw new Unusable("The package inside isn't an archive");
-            return (kind == "zip" ? Zip(new MemoryStream(b, false)) : null) ?? Tar(to => File.WriteAllBytes(to, b), kind, work);
+            return (kind == "zip" ? Zip(new MemoryStream(b, false)) : null) ?? Tar(() => new MemoryStream(b, false), kind, work, stop);
         }
 
         /// <summary>Null if .NET refuses it, for an odd name or a damaged index. tar.exe copes with more.</summary>
@@ -114,7 +115,7 @@ namespace GhostLibrary
         }
 
         /// <summary>Unpacks with the tar.exe that comes with Windows, into a folder that's deleted afterwards.</summary>
-        static Box Tar(Action<string> copy, string kind, string work)
+        static Box Tar(Func<Stream> open, string kind, string work, Func<bool> stop)
         {
             var home = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var to = Path.Combine(home, "out");
@@ -122,11 +123,16 @@ namespace GhostLibrary
             try
             {
                 var file = Path.Combine(home, "in.bin");    // a plain name, because tar.exe can't open Japanese ones
-                copy(file);
-                File.SetAttributes(file, FileAttributes.Normal);
+                using (var s = open())
+                using (var f = File.Create(file))
+                {
+                    var part = new byte[1 << 20];
+                    int n;
+                    while ((n = s.Read(part, 0, part.Length)) > 0) { f.Write(part, 0, n); if (stop != null && stop()) throw new Unusable("Given up"); }
+                }
                 if (kind == "lzh") using (var f = new FileStream(file, FileMode.Append)) f.WriteByte(0);     // the end mark, which old packers often left out
-                bool whole = Run(home, "--options hdrcharset=CP932 -xf in.bin -C out", to);
-                if (!whole && !Directory.EnumerateFileSystemEntries(to).Any()) whole = Run(home, "-xf in.bin -C out", to);     // 7z doesn't take the option
+                bool whole = Run(home, "--options hdrcharset=CP932 -xf in.bin -C out", to, stop);
+                if (!whole && !Directory.EnumerateFileSystemEntries(to).Any()) whole = Run(home, "-xf in.bin -C out", to, stop);     // 7z doesn't take the option
                 File.Delete(file);
                 if (!Directory.EnumerateFileSystemEntries(to).Any())
                     throw new Unusable(kind == "exe" ? "A program with no readable files inside. It wasn't run" : "The archive is damaged, or is locked with a password");
@@ -134,7 +140,7 @@ namespace GhostLibrary
             }
             catch { Discard(home); throw; }
         }
-        static bool Run(string home, string arguments, string to)
+        static bool Run(string home, string arguments, string to, Func<bool> stop)
         {
             var tar = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess ? "Sysnative" : "System32", "tar.exe");
             if (!File.Exists(tar)) throw new Unusable("This Windows has no tar.exe, which is needed for lzh, rar, 7z, cab and exe files");
@@ -144,10 +150,12 @@ namespace GhostLibrary
                 p.BeginErrorReadLine();
                 p.StandardInput.Close();                // so a password prompt can't wait forever
                 var clock = Stopwatch.StartNew();
-                while (!p.WaitForExit(500))
+                for (int i = 1; !p.WaitForExit(100); i++)
                 {
-                    if (clock.Elapsed.TotalSeconds < 120 && SizeOf(to) < LargestBox) continue;
+                    bool leave = stop != null && stop();
+                    if (!leave && (i % 5 != 0 || clock.Elapsed.TotalSeconds < 120 && SizeOf(to) < LargestBox)) continue;
                     try { p.Kill(); p.WaitForExit(5000); } catch (InvalidOperationException) { }
+                    if (leave) throw new Unusable("Given up");
                     throw new Unusable("Took too long to unpack, or is unreasonably large");
                 }
                 return p.ExitCode == 0;

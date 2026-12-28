@@ -17,7 +17,8 @@ Your folders
 Sorting and favorites
   Above the pictures you can choose what to show and how to sort it. Press the button next to it to turn the order around.
   Each tab keeps its own order. Anything without a value, such as a ghost you haven't used, comes last.
-    Date made           the newest file its author packed
+    Date published      from ghost_database.xlsx, if it's beside your ghost_library folder. Otherwise it's estimated from
+                        the files inside. The details say which, because few authors wrote down when a ghost first came out
     Date added          when the file or folder appeared on this computer
     Last used           when SSP last closed the ghost, or when you last opened it from here
     Times opened        only counts what you open from here

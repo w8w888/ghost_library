@@ -28,6 +28,24 @@ namespace GhostLibrary
         string file = "";
         public string File { get { return file; } set { if (file == value) return; file = value; picture = null; asked = false; Tell("Thumb"); Tell("NoThumb"); } }
         public bool NoThumb { get { return file == "" && picture == null; } }
+        /// <summary>A picture from the previews folder, or null if it isn't there or can't be read.</summary>
+        public static ImageSource Saved(string name)
+        {
+            if (name == "") return null;
+            try
+            {
+                var b = new BitmapImage();
+                b.BeginInit();
+                b.CacheOption = BitmapCacheOption.OnLoad;
+                b.UriSource = new Uri(Path.Combine(Store.Thumbs, name));
+                b.EndInit();
+                b.Freeze();
+                return b;
+            }
+            catch (IOException) { return null; }
+            catch (NotSupportedException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
         public ImageSource Thumb
         {
             get
@@ -37,19 +55,7 @@ namespace GhostLibrary
                 var name = file;
                 ThreadPool.QueueUserWorkItem(x =>
                 {
-                    BitmapImage b = null;
-                    try
-                    {
-                        b = new BitmapImage();
-                        b.BeginInit();
-                        b.CacheOption = BitmapCacheOption.OnLoad;
-                        b.UriSource = new Uri(Path.Combine(Store.Thumbs, name));
-                        b.EndInit();
-                        b.Freeze();
-                    }
-                    catch (IOException) { b = null; }
-                    catch (NotSupportedException) { b = null; }
-                    catch (UnauthorizedAccessException) { b = null; }
+                    var b = Saved(name);
                     if (b == null || Application.Current == null) return;
                     Application.Current.Dispatcher.BeginInvoke((Action)(() =>
                     {
@@ -82,7 +88,9 @@ namespace GhostLibrary
         public bool Loved { get { return loved; } set { if (loved == value) return; loved = value; Tell("Loved"); } }
         bool loved;
         public string Find, Order, Key = "", Author = "";
-        public DateTime Made, Added, Used;
+        public Release Released;
+        internal Dates Asked;             // the database that Released came from
+        public DateTime Added, Used;
         public long Size, Script;
         public int Times, Outfits, Poses;
         public List<Item> Versions = new List<Item>();
@@ -99,8 +107,7 @@ namespace GhostLibrary
             Spoken = Name + (Sub != "" ? ", " + Sub : "") + (Installed ? ", installed" : "") + (HasWarn ? ", " + WarnTip : "");
             Order = Text.Fold(Name);
             Author = Versions.Select(i => i.Author).FirstOrDefault(a => a != "") ?? "";
-            Made = Versions.Where(i => !i.Installed).Select(i => i.Date).DefaultIfEmpty().Max();       // installing can change the dates
-            if (Made == DateTime.MinValue) Made = i0.Date;
+            Asked = null;
             Added = Versions.Max(i => i.Added);
             Size = i0.Size; Script = i0.Script; Poses = i0.Poses;
             Find = Text.Fold(string.Join("\n", Versions.SelectMany(i => new[] { i.Name, i.Sakura, i.Kero, i.Author, Path.GetFileName(i.Path), i.Folder }).Distinct()));
@@ -139,9 +146,10 @@ namespace GhostLibrary
         string Kind { get { return ghostTab.IsChecked == true ? "ghost" : shellTab.IsChecked == true ? "shell" : "balloon"; } }
         Sorting Way { get { Sorting s; if (!settings.Sort.TryGetValue(Kind, out s) || s == null) settings.Sort[Kind] = s = new Sorting(); return s; } }
         bool working, filling;
-        int asked;
+        volatile int asked, showing;                // the newest large picture that was asked for, and the newest item in the details
+        const int Painters = 3;                     // a package that's slow to unpack mustn't hold up the next one
         readonly object paintDoor = new object();
-        Action paint;
+        readonly Queue<Action> paint = new Queue<Action>();
 
         readonly RadioButton ghostTab, balloonTab, shellTab;
         readonly TextBox search, title, about, place, facts;
@@ -228,9 +236,12 @@ namespace GhostLibrary
             var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             tick.Tick += (o, e) => { if (dirty) { dirty = false; Refresh(); } };
             tick.Start();
-            var t = new Thread(Paint) { IsBackground = true, Name = "paint" };
-            t.SetApartmentState(ApartmentState.STA);
-            t.Start();
+            for (int n = 0; n < Painters; n++)
+            {
+                var t = new Thread(Paint) { IsBackground = true, Name = "paint " + n };
+                t.SetApartmentState(ApartmentState.STA);
+                t.Start();
+            }
             Rescan();
             Fill(true);
         }
@@ -305,6 +316,8 @@ namespace GhostLibrary
         void Refresh()
         {
             var all = library.Items;
+            var dates = library.Dates;
+            var crowded = new HashSet<string>(all.Where(i => i.Kind == "ghost").GroupBy(i => i.Path).Where(g => g.Count() > 1).Select(g => g.Key));
             var groups = new Dictionary<string, List<Item>>();
             var worn = new Dictionary<string, List<Item>>();
             foreach (var i in all)
@@ -319,6 +332,7 @@ namespace GhostLibrary
                 Card c;
                 if (!cards.TryGetValue(g.Key, out c)) cards[g.Key] = c = new Card { Key = g.Key };
                 if (c.Versions.Count != g.Value.Count || !g.Value.All(c.Versions.Contains)) c.Set(g.Value);
+                if (c.Asked != dates) { c.Released = dates.Of(c.Versions, crowded); c.Asked = dates; }
                 var u = marks.Of(g.Key);
                 c.Loved = marks.Loved(g.Key);
                 c.Times = u.Times;
@@ -392,7 +406,7 @@ namespace GhostLibrary
             shown = c;
             details.Visibility = If(c != null);
             pick.Visibility = If(c == null);
-            if (c == null) { item = null; asked++; return; }
+            if (c == null) { item = null; asked++; showing++; return; }
             filling = true;
             version.ItemsSource = c.Versions.Select(i => i.Installed ? "Installed in SSP" : (i.Date.Year > 1997 ? i.Date.ToString("yyyy-MM-dd") + "   " : "") + Path.GetFileName(i.Path) + (i.Root != "" || i.Inner != "" ? " › " + (i.Inner + " " + i.Root.TrimEnd('/')).Trim() : "")).ToList();
             version.SelectedIndex = 0;
@@ -443,11 +457,9 @@ namespace GhostLibrary
             outfits.ItemsSource = wear;
             outfits.SelectedIndex = -1;
             filling = false;
-            outfitTitle.Text = "Outfits  " + wear.Count;
             outfitPart.Visibility = If(wear.Count > 0);
             Buttons();
-            bigNone.Text = ghost && i.Outfits.Count == 0 ? "This ghost has no shell of its own, so SSP may not be able to show it" : "No preview: its pictures couldn't be drawn";
-            Draw(i, "", i, wear.Where(w => w.Pack == null).Take(40).ToList());
+            Draw(i, "", Pictured.Saved(i.Thumb), true, wear.Where(w => w.Pack == null).Take(40).ToList(), wear.Count);
         }
 
         /// <summary>Lists the installed ghosts. It starts at the last choice, or else the ghost on screen.</summary>
@@ -469,9 +481,9 @@ namespace GhostLibrary
         {
             Buttons();
             if (item == null) return;
-            if (w == null) Draw(item, "", null, null);
-            else if (w.Pack != null) Draw(w.Pack, "", null, null);
-            else Draw(item, w.Folder, null, null);
+            if (w == null) Draw(item, "", Pictured.Saved(item.Thumb), false, null, 0);
+            else if (w.Pack != null) Draw(w.Pack, "", w.Thumb ?? Pictured.Saved(w.Pack.Thumb), false, null, 0);
+            else Draw(item, w.Folder, w.Thumb, false, null, 0);
         }
 
         void Buttons()
@@ -487,52 +499,72 @@ namespace GhostLibrary
             beside.Visibility = If(ghost && w == null);
         }
 
-        /// <summary>Draws one item large, in the background. Only the newest request matters.</summary>
-        void Draw(Item i, string outfit, Item balloonOf, List<Wearable> small)
+        /// <summary>
+        /// Shows one item large. The small picture that was made earlier comes first, and a sharper one replaces it once it's drawn.
+        /// all: it's the item in the details, so its balloon and own outfits are drawn as well.
+        /// </summary>
+        void Draw(Item i, string outfit, ImageSource small, bool all, List<Wearable> wear, int outfitCount)
         {
-            int mine = ++asked;
-            big.Source = null;
-            bigNone.Visibility = Visibility.Collapsed;
-            var at = i.Installed && balloonOf != null && i.Kind == "ghost" ? InstalledBalloon(i) : null;
-            lock (paintDoor)
+            int mine = ++asked, turn = all ? ++showing : showing;
+            big.Source = small;
+            bigNone.Text = "Loading…";
+            bigNone.Visibility = If(small == null);
+            var title = "Outfits  " + outfitCount;
+            if (all) outfitTitle.Text = title + (wear.Count > 0 ? "   Loading…" : "");
+            var at = all && i.Installed && i.Kind == "ghost" ? InstalledBalloon(i) : null;
+            Func<bool> stop = () => all ? turn != showing : mine != asked;
+            Action<Func<bool>, Action> tell = (still, what) => Window.Dispatcher.BeginInvoke((Action)(() => { if (still()) what(); }));
+            Action job = () =>
             {
-                paint = () =>
+                if (stop()) return;         // something else was chosen while this waited
+                bool drawn = false;
+                Action<BitmapSource> done = p =>
                 {
-                    BitmapSource b, p = Library.Preview(i, outfit, 700, out b);
-                    if (at != null) { BitmapSource x; b = Library.Preview(new Item { Kind = "balloon", Path = at }, "", Library.ThumbSize, out x); }
-                    Window.Dispatcher.BeginInvoke((Action)(() =>
+                    drawn = true;
+                    tell(() => mine == asked, () =>
                     {
-                        if (mine != asked) return;
-                        big.Source = p;
-                        bigNone.Visibility = If(p == null);
-                        if (balloonOf == null) return;
-                        balloonPicture.Source = b;
-                        balloonBox.Visibility = If(b != null);
-                    }));
-                    if (small == null || small.Count == 0) return;
-                    try
-                    {
-                        using (var box = Finder.Open(i, Store.Work))
-                            foreach (var w in small)
-                            {
-                                if (mine != asked) return;
-                                var s = Library.Preview(i, new View(box, i.Root), w.Folder, 200);
-                                if (s != null) { var to = w; Window.Dispatcher.BeginInvoke((Action)(() => to.Thumb = s)); }
-                            }
-                    }
-                    catch (Unusable) { }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
+                        if (p != null) big.Source = p;
+                        bigNone.Text = i.Kind == "ghost" && i.Outfits.Count == 0 ? "This ghost has no shell of its own, so SSP may not be able to show it" : "No preview: its pictures couldn't be drawn";
+                        bigNone.Visibility = If(big.Source == null);
+                    });
                 };
-                Monitor.Pulse(paintDoor);
-            }
+                try
+                {
+                    using (var box = Finder.Open(i, Store.Work, stop))
+                    {
+                        var v = new View(box, i.Root);
+                        if (mine == asked) done(Library.Preview(i, v, outfit, 700));
+                        if (!all) return;
+                        BitmapSource b = null;
+                        if (at != null) using (var other = Box.Open(at, Store.Work, stop)) b = Balloon.Pair(new View(other, ""), Library.ThumbSize, false);
+                        else if (i.Kind == "ghost" && i.BalloonAt != "") b = Balloon.Pair(v.In(i.BalloonAt), 700, false);
+                        tell(() => turn == showing, () => { balloonPicture.Source = b; balloonBox.Visibility = If(b != null); });
+                        foreach (var w in wear)
+                        {
+                            if (stop()) return;
+                            var to = w;
+                            var s = Library.Preview(i, v, w.Folder, 200);
+                            if (s != null) tell(() => true, () => to.Thumb = s);
+                        }
+                    }
+                }
+                catch (Unusable) { }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                finally
+                {
+                    if (!drawn) done(null);
+                    if (all) tell(() => turn == showing, () => outfitTitle.Text = title);
+                }
+            };
+            lock (paintDoor) { paint.Enqueue(job); Monitor.Pulse(paintDoor); }
         }
         void Paint()
         {
             while (true)
             {
                 Action a;
-                lock (paintDoor) { while (paint == null) Monitor.Wait(paintDoor); a = paint; paint = null; }
+                lock (paintDoor) { while (paint.Count == 0) Monitor.Wait(paintDoor); a = paint.Dequeue(); }
                 try { a(); }
                 catch (Exception e) { Trace.WriteLine(e); }       // one picture that can't be drawn mustn't stop the others
             }
