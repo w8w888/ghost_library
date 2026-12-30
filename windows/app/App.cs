@@ -24,7 +24,11 @@ namespace GhostLibrary
                 if (!first) { show.Set(); return; }
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                 Theme.Load();
-                if (System.IO.Directory.Exists(Store.Work)) new Thread(() => Box.Discard(Store.Work)).Start();     // left over if it was closed while unpacking
+                if (System.IO.Directory.Exists(Store.Work))
+                {
+                    var left = System.IO.Directory.GetFileSystemEntries(Store.Work);        // from when it was closed while unpacking. Listed first, so nothing the new scan makes is taken
+                    new Thread(() => { foreach (var f in left) Box.Discard(f); }) { IsBackground = true }.Start();
+                }
                 var w = new Main(Store.Load<Settings>("settings.json"));
                 app.DispatcherUnhandledException += (o, e) =>
                 {

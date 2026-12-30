@@ -138,6 +138,37 @@ namespace GhostLibrary
         }
         static readonly string here = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
 
+        /// <summary>Looking through a folder opens packages another way than installing does. Both must see the same.</summary>
+        static void Glances()
+        {
+            Store.Home = Path.Combine(pictures, "glances");
+            var from = Path.Combine(Store.Home, "みぃ & 100% (x)");           // the kind of name tar.exe can't be given
+            Directory.CreateDirectory(from); Directory.CreateDirectory(Store.Work);
+            Func<Box, string> all = b => { using (b) return string.Join("|", b.Names.OrderBy(n => n, StringComparer.Ordinal).Select(n => { var d = b.Read(n); return n + (d == null ? "?" : BitConverter.ToString(System.Security.Cryptography.MD5.Create().ComputeHash(d))); })); };
+            var random = new Random(1);
+            Func<string, int, string[], string> zip = (name, size, names) =>
+            {
+                var path = Path.Combine(from, name);
+                File.Delete(path);
+                using (var z = new System.IO.Compression.ZipArchive(File.Create(path), System.IO.Compression.ZipArchiveMode.Create))
+                    foreach (var n in names) { var d = new byte[size]; random.NextBytes(d); using (var to = z.CreateEntry(n).Open()) to.Write(d, 0, d.Length); }
+                return path;
+            };
+            var small = zip("小.zip", 5000, new[] { "install.txt", "a/ghost/master/x.txt", "b.png" });
+            var large = zip("大.nar", 3 << 20, new[] { "1.bin", "2.bin", "3.bin", "4.bin", "install.txt" });
+            Is("a small and a large package read the same both ways", all(Box.Glance(small, Store.Work)) == all(Box.Open(small, Store.Work)) && new FileInfo(large).Length > 12 << 20 && all(Box.Glance(large, Store.Work)) == all(Box.Open(large, Store.Work)));
+            // A program with a zip on its end, as self-unpacking ones are
+            Func<string, string, string> exe = (name, inside) => { var p = Path.Combine(from, name); File.WriteAllBytes(p, File.ReadAllBytes(Path.Combine(here, "shift_jis_check.exe")).Concat(inside == null ? new byte[0] : File.ReadAllBytes(inside)).ToArray()); return p; };
+            var useful = exe("自己.exe", small); var other = exe("別.exe", zip("other.zip", 900, new[] { "readme.txt", "setup/app.dat" })); var bare = exe("裸.exe", null);
+            Is("a self-unpacking ghost is unpacked", all(Box.Glance(useful, Store.Work)) == all(Box.Open(small, Store.Work)));
+            using (var b = Box.Glance(other, Store.Work)) Is("one with nothing of use is only listed", b.Names.OrderBy(n => n).SequenceEqual(new[] { "readme.txt", "setup/app.dat" }) && b.Read("readme.txt") == null);
+            Func<string, string> why = f => { var s = ""; try { Finder.Look(f, Store.Work, (x, v) => s += "found", x => s += x); } catch (Unusable e) { s += e.Message; } return s; };
+            Is("each gets its own reason", why(other) == "No ghost, balloon or shell inside" && why(bare) == "A program with no readable files inside. It wasn't run");
+            File.WriteAllBytes(Path.Combine(from, "cut.zip"), File.ReadAllBytes(large).Take(5 << 20).ToArray());
+            Is("a damaged package is told apart", why(Path.Combine(from, "cut.zip")) != "" && !why(Path.Combine(from, "cut.zip")).Contains("found"));
+            Is("nothing is left behind, and no file stays open", !Directory.EnumerateFileSystemEntries(Store.Work).Any() && new Func<bool>(() => { Directory.Delete(from, true); return !Directory.Exists(from); })());
+        }
+
         static void Charsets()
         {
             Store.Home = Path.Combine(pictures, "charsets");
@@ -221,6 +252,7 @@ namespace GhostLibrary
             Is("names can't act as script", refused("a\"]\\![x]") && refused("a\" ]\\![x]"));
             Is("unsafe names are noticed", !Box.SafeName("../x") && !Box.SafeName("a/../../x") && !Box.SafeName("C:/x") && !Box.SafeName("/x") && !Box.SafeName("a/nul.txt") && Box.SafeName("a/b..c.png"));
             Charsets();
+            Glances();
             Folders(a.Length > 2 ? a[2] : "");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += (o, e) => { Is("no errors: " + e.Exception, false); e.Handled = true; };

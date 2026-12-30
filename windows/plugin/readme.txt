@@ -11,7 +11,8 @@ Install
 
 Your folders
   Press "Folders..." to add the folders where you keep your ghosts, or drop a folder on the window. Subfolders are included.
-  The first look through a large folder can take a few minutes. After that, only new and changed files are opened.
+  The first look through a large folder can take several minutes. After that, only new and changed files are opened.
+  You can use or close the window meanwhile. What was found so far is kept.
   Nothing in your folders is ever changed. SSP installs from a copy.
 
 Sorting and favorites

@@ -16,7 +16,7 @@ common=(/nologo /codepage:65001 /utf8output /optimize+ /warn:4 /platform:anycpu 
   /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsBase.dll /r:System.Xaml.dll /r:System.Web.Extensions.dll /r:System.Xml.dll
   /r:System.IO.Compression.dll /r:System.Windows.Forms.dll)
 helper=(/resource:build\\shift_jis.dll,shift_jis.dll /resource:build\\shift_jis_version.dll,shift_jis_version.dll)
-core=("${helper[@]}" build\\Version.cs app\\Text.cs app\\Box.cs app\\Plain.cs app\\Charset.cs app\\Finder.cs app\\Pic.cs app\\Shell.cs app\\Balloon.cs app\\Library.cs app\\Measure.cs app\\Dates.cs app\\Ssp.cs)
+core=("${helper[@]}" build\\Version.cs app\\Text.cs app\\Tar.cs app\\Box.cs app\\Plain.cs app\\Charset.cs app\\Finder.cs app\\Pic.cs app\\Shell.cs app\\Balloon.cs app\\Library.cs app\\Measure.cs app\\Dates.cs app\\Ssp.cs)
 ui=(app\\App.cs app\\Order.cs app\\Theme.cs app\\Tiles.cs app\\Window.cs /resource:app\\Theme.xaml,Theme.xaml /resource:app\\Window.xaml,Window.xaml
   /resource:app\\library.ico,library.ico /win32icon:app\\library.ico /win32manifest:app\\app.manifest)
 cc() { $python -m ziglang cc -target x86-windows-gnu -Wall -Wextra "$@"; }

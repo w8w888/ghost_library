@@ -82,8 +82,12 @@ namespace GhostLibrary
         {
             var i = Store.Load<Index>("index.json");
             index = new Dictionary<string, Entry>(i.Version == IndexVersion && i.Files != null ? i.Files : new Dictionary<string, Entry>(), StringComparer.OrdinalIgnoreCase);
+            // From before packages without dates were noticed: they had the date they were unpacked, which is later than they arrived
+            foreach (var k in index.Where(e => !Quick(e.Key) && e.Value.Items.Any(x => x.Date > x.Added)).Select(e => e.Key).ToList()) index.Remove(k);
             foreach (var k in index.Where(e => e.Value.Items.Any(x => x.Name == "")).Select(e => e.Key).ToList()) index.Remove(k);      // from before nameless ones were named after their file
         }
+
+        static bool Quick(string path) { return path.EndsWith(".nar", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase); }
 
         public List<Item> Items { get { lock (door) return shown.Values.SelectMany(e => e.Items).ToList(); } }
         public List<Skip> Skips { get { lock (door) return trouble.Concat(shown.Values.SelectMany(e => e.Skips)).ToList(); } }
@@ -99,7 +103,13 @@ namespace GhostLibrary
             string[] g = ghosts.ToArray(), b = balloons.ToArray(), a = added.ToArray();
             new Thread(() => Run(mine, g, b, a)) { IsBackground = true, Name = "scan" }.Start();
         }
-        public void Stop() { Interlocked.Increment(ref scan); }
+        /// <summary>What was found so far is kept.</summary>
+        public void Stop()
+        {
+            bool half = Busy;
+            Interlocked.Increment(ref scan);
+            if (half) SaveIndex();
+        }
 
         void Run(int mine, string[] ghosts, string[] balloons, string[] added)
         {
@@ -129,13 +139,16 @@ namespace GhostLibrary
                 }
                 shown = there;
                 trouble = bad;
+                // The quick ones first: the others need tar.exe, and few of them hold a ghost
+                todo = new Queue<Job>(todo.OrderBy(j => j.Folder ? 0 : Quick(j.Path) ? 1 : 2));
+                saved = DateTime.UtcNow;
                 Total = jobs.Count;
                 Done = jobs.Count - todo.Count;
             }
             Changed();
             Directory.CreateDirectory(Store.Thumbs);
             Directory.CreateDirectory(Store.Work);
-            var threads = Enumerable.Range(0, Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2))).Select(n =>
+            var threads = Enumerable.Range(0, Math.Max(1, Math.Min(8, Environment.ProcessorCount * 2 / 3))).Select(n =>
             {
                 var t = new Thread(() => Work(mine, todo)) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "look " + n };
                 t.SetApartmentState(ApartmentState.STA);        // drawing text needs it
@@ -146,15 +159,15 @@ namespace GhostLibrary
             lock (door)
             {
                 if (mine != scan) return;
-                Busy = false;
                 // Forget files that are gone, but not those on a drive that's only unplugged
                 foreach (var k in index.Keys.Where(k => !shown.ContainsKey(k) && !added.Any(f => !Directory.Exists(f) && Under(k, f))).ToList()) index.Remove(k);
                 foreach (var s in shown) if (s.Value.Size >= 0) index[s.Key] = s.Value;
-                Store.Save("index.json", new Index { Version = IndexVersion, Files = index });
                 var used = new HashSet<string>(index.Values.Concat(shown.Values).SelectMany(e => e.Items).Select(i => i.Thumb), StringComparer.OrdinalIgnoreCase);
                 foreach (var f in Directory.EnumerateFiles(Store.Thumbs, "*.png").Where(f => !used.Contains(Path.GetFileName(f))).ToList())
                     try { File.Delete(f); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
+            SaveIndex();
+            lock (door) { if (mine != scan) return; Busy = false; }        // only now, so closing the window can't lose anything
             Changed();
         }
 
@@ -186,6 +199,19 @@ namespace GhostLibrary
             catch (UnauthorizedAccessException) { bad.Add(new Skip { Path = folder, Why = "Windows doesn't allow opening this folder" }); }
         }
 
+        DateTime saved;
+        readonly object saving = new object();
+        /// <summary>Written from a copy, so the other threads needn't wait for it.</summary>
+        void SaveIndex()
+        {
+            lock (saving)
+            {
+                Dictionary<string, Entry> copy;
+                lock (door) copy = new Dictionary<string, Entry>(index);
+                Store.Save("index.json", new Index { Version = IndexVersion, Files = copy });
+            }
+        }
+
         void Work(int mine, Queue<Job> todo)
         {
             while (true)
@@ -193,14 +219,17 @@ namespace GhostLibrary
                 Job j;
                 lock (door) { if (mine != scan || todo.Count == 0) return; j = todo.Dequeue(); }
                 var e = LookAt(j);
+                bool save;
                 lock (door)
                 {
                     if (mine != scan) return;
                     shown[j.Path] = e;
                     if (e.Size >= 0) index[j.Path] = e;     // kept even if the scan is stopped half way
                     Done++;
-                    if (Done % 400 == 0) Store.Save("index.json", new Index { Version = IndexVersion, Files = index });
+                    save = DateTime.UtcNow > saved.AddSeconds(30);
+                    if (save) saved = DateTime.UtcNow;
                 }
+                if (save) SaveIndex();
                 Changed();
             }
         }

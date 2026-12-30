@@ -76,7 +76,7 @@ namespace GhostLibrary
         /// <summary>Finds everything in a file or folder. found gets each item while its box is open, so previews can be made.</summary>
         public static void Look(string path, string work, Action<Item, View> found, Action<string> skipped)
         {
-            using (var box = Box.Open(path, work)) Look(box, path, "", work, found, skipped);
+            using (var box = Box.Glance(path, work)) Look(box, path, "", work, found, skipped);
         }
 
         static string Parent(string n) { int i = n.LastIndexOf('/'); return i < 0 ? "" : n.Substring(0, i + 1); }

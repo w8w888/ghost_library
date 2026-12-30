@@ -236,7 +236,13 @@ namespace GhostLibrary
 
             library.Changed += () => dirty = true;
             var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-            tick.Tick += (o, e) => { if (dirty) { dirty = false; Refresh(); } };
+            var since = Stopwatch.StartNew();
+            double took = 0;        // while a large library is scanned, showing it mustn't take the time the scan needs
+            tick.Tick += (o, e) =>
+            {
+                if (!dirty || library.Busy && since.Elapsed.TotalSeconds < took * 12) return;
+                dirty = false; since.Restart(); Refresh(); took = since.Elapsed.TotalSeconds; since.Restart();
+            };
             tick.Start();
             for (int n = 0; n < Painters; n++)
             {

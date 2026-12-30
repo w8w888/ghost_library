@@ -78,7 +78,7 @@ namespace GhostLibrary
 
         /// <summary>Opens a file or folder on disk.</summary>
         /// <param name="stop">Asked while it unpacks. When it says true, that's given up.</param>
-        public static Box Open(string path, string work, Func<bool> stop = null)
+        public static Box Open(string path, string work, Func<bool> stop = null, bool glance = false)
         {
             if (Directory.Exists(path)) return new FolderBox(path);
             var head = new byte[8];
@@ -93,7 +93,7 @@ namespace GhostLibrary
                 if (zip != null) return zip;
             }
             if (size > (kind == "exe" ? 200L << 20 : 1L << 30)) throw new Unusable("Too large to look inside");
-            return Tar(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), kind, work, stop);
+            return Unpack(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), kind, work, stop, glance);
         }
 
         /// <summary>Opens a package that was inside another one.</summary>
@@ -102,7 +102,7 @@ namespace GhostLibrary
             if (b == null) throw new Unusable("The package inside is too large");
             var kind = KindOf(b.Take(8).ToArray());
             if (kind == "") throw new Unusable("The package inside isn't an archive");
-            return (kind == "zip" ? Zip(new MemoryStream(b, false)) : null) ?? Tar(() => new MemoryStream(b, false), kind, work, stop);
+            return (kind == "zip" ? Zip(new MemoryStream(b, false)) : null) ?? Unpack(() => new MemoryStream(b, false), kind, work, stop, false);
         }
 
         /// <summary>Null if .NET refuses it, for an odd name or a damaged index. tar.exe copes with more.</summary>
@@ -114,52 +114,99 @@ namespace GhostLibrary
             catch { s.Dispose(); throw; }
         }
 
+
+        /// <summary>
+        /// Opens a file or folder to see what's in it. On a hard drive, going back and forth between files takes most of the time, so each is read
+        /// in large pieces and one after another, however many threads want one. If nothing inside is of use, the box has only the names.
+        /// </summary>
+        public static Box Glance(string path, string work)
+        {
+            if (Directory.Exists(path)) return new FolderBox(path);
+            var s = new Pieces(path);
+            var head = new byte[8];
+            int n;
+            try { n = s.Read(head, 0, 8); } catch { s.Dispose(); throw; }
+            if (KindOf(head.Take(n).ToArray()) == "zip") { var zip = Zip(s); if (zip != null) return zip; }
+            else s.Dispose();
+            return Open(path, work, null, true);        // Windows still has what was just read in memory
+        }
+
+        // Names that Finder.Look can do something with
+        static readonly Regex useful = new Regex(@"install\.txt$|ghost/master/|balloon[sk][0-9]+\.(png|bmp|gif|jpg)$|\.(nar|zip|lzh|rar|7z)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         /// <summary>Unpacks with the tar.exe that comes with Windows, into a folder that's deleted afterwards.</summary>
-        static Box Tar(Func<Stream> open, string kind, string work, Func<bool> stop)
+        /// <param name="glance">Look at the names first, and don't unpack it if none is useful.</param>
+        static Box Unpack(Func<Stream> open, string kind, string work, Func<bool> stop, bool glance)
         {
             var home = Path.Combine(work, Guid.NewGuid().ToString("N"));
             var to = Path.Combine(home, "out");
             Directory.CreateDirectory(to);
+            var began = DateTime.Now.AddSeconds(-2);
+            const string Old = "--options hdrcharset=CP932 ";
+            Stream s = null;
             try
             {
-                var file = Path.Combine(home, "in.bin");    // a plain name, because tar.exe can't open Japanese ones
-                using (var s = open())
-                using (var f = File.Create(file))
+                s = open();
+                var file = s as FileStream ?? Copy(ref s, home, false, stop);
+                if (glance)
                 {
-                    var part = new byte[1 << 20];
-                    int n;
-                    while ((n = s.Read(part, 0, part.Length)) > 0) { f.Write(part, 0, n); if (stop != null && stop()) throw new Unusable("Given up"); }
+                    bool good;
+                    var names = Names_(home, Old, file, stop, out good);
+                    if (names.Count == 0) names = Names_(home, "", file, stop, out good);       // 7z doesn't take the option
+                    if ((good || kind == "exe") && !names.Any(n => useful.IsMatch(n)))
+                    {
+                        if (names.Count == 0 && kind == "exe") throw new Unusable("A program with no readable files inside. It wasn't run");
+                        if (names.Count > 0) { s.Dispose(); s = null; Discard(home); return new NamesBox(names); }
+                    }
                 }
-                if (kind == "lzh") using (var f = new FileStream(file, FileMode.Append)) f.WriteByte(0);     // the end mark, which old packers often left out
-                bool whole = Run(home, "--options hdrcharset=CP932 -xf in.bin -C out", to, stop);
-                if (!whole && !Directory.EnumerateFileSystemEntries(to).Any()) whole = Run(home, "-xf in.bin -C out", to, stop);     // 7z doesn't take the option
-                File.Delete(file);
+                if (kind == "lzh") file = Copy(ref s, home, true, stop);
+                bool whole = Run(home, Old + "-xf - -C out", file, null, to, stop);
+                if (!whole && !Directory.EnumerateFileSystemEntries(to).Any()) whole = Run(home, "-xf - -C out", file, null, to, stop);
+                s.Dispose(); s = null;
+                File.Delete(Path.Combine(home, "in.bin"));
                 if (!Directory.EnumerateFileSystemEntries(to).Any())
                     throw new Unusable(kind == "exe" ? "A program with no readable files inside. It wasn't run" : "The archive is damaged, or is locked with a password");
-                return new FolderBox(to) { Trash = home, Damaged = !whole && kind != "exe" };
+                return new FolderBox(to, began) { Trash = home, Damaged = !whole && kind != "exe" };
             }
-            catch { Discard(home); throw; }
+            catch { if (s != null) s.Dispose(); Discard(home); throw; }
         }
-        static bool Run(string home, string arguments, string to, Func<bool> stop)
+
+        /// <summary>A copy for tar.exe, of what isn't a file yet or needs an end mark, which old lzh packers often left out. It takes the place of s.</summary>
+        static FileStream Copy(ref Stream s, string home, bool end, Func<bool> stop)
         {
-            var tar = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.Is64BitOperatingSystem && !Environment.Is64BitProcess ? "Sysnative" : "System32", "tar.exe");
-            if (!File.Exists(tar)) throw new Unusable("This Windows has no tar.exe, which is needed for lzh, rar, 7z, cab and exe files");
-            using (var p = Process.Start(new ProcessStartInfo(tar, arguments) { WorkingDirectory = home, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardError = true }))
+            var f = new FileStream(Path.Combine(home, end ? "end.bin" : "in.bin"), FileMode.Create, FileAccess.ReadWrite);
+            try
             {
-                p.ErrorDataReceived += (o, e) => { };
-                p.BeginErrorReadLine();
-                p.StandardInput.Close();                // so a password prompt can't wait forever
-                var clock = Stopwatch.StartNew();
-                for (int i = 1; !p.WaitForExit(100); i++)
-                {
-                    bool leave = stop != null && stop();
-                    if (!leave && (i % 5 != 0 || clock.Elapsed.TotalSeconds < 120 && SizeOf(to) < LargestBox)) continue;
-                    try { p.Kill(); p.WaitForExit(5000); } catch (InvalidOperationException) { }
-                    if (leave) throw new Unusable("Given up");
-                    throw new Unusable("Took too long to unpack, or is unreasonably large");
-                }
-                return p.ExitCode == 0;
+                s.Position = 0;
+                var part = new byte[1 << 20];
+                int n;
+                while ((n = s.Read(part, 0, part.Length)) > 0) { f.Write(part, 0, n); if (stop != null && stop()) throw new Unusable("Given up"); }
+                if (end) f.WriteByte(0);
+                f.Flush();
             }
+            catch { f.Dispose(); throw; }
+            s.Dispose();
+            s = f;
+            return f;
+        }
+
+        static List<string> Names_(string home, string options, FileStream package, Func<bool> stop, out bool good)
+        {
+            var list = Path.Combine(home, "names.txt");
+            good = Run(home, options + "-tf -", package, list, home, stop);
+            // Letters outside ASCII come as codes, which doesn't matter: only the names useful looks for do
+            return File.ReadAllLines(list, Encoding.GetEncoding(28591)).Select(n => n.Replace("\\\\", "/").TrimEnd('\r')).Where(n => n != "" && !n.EndsWith("/", StringComparison.Ordinal)).Take(MostFiles).ToList();
+        }
+
+        static bool Run(string home, string arguments, FileStream package, string answer, string to, Func<bool> stop)
+        {
+            var clock = Stopwatch.StartNew();
+            int i = 0;
+            return Tar.Run(home, arguments, package, answer, () =>
+            {
+                if (stop != null && stop()) throw new Unusable("Given up");
+                if (++i % 5 == 0 && (clock.Elapsed.TotalSeconds > 120 || SizeOf(to) > LargestBox)) throw new Unusable("Took too long to unpack, or is unreasonably large");
+            });
         }
         static long SizeOf(string folder)
         {
@@ -183,6 +230,60 @@ namespace GhostLibrary
                 Thread.Sleep(200);
             }
         }
+    }
+
+    /// <summary>
+    /// A file on disk, read one piece at a time and one file at a time. A small file is one piece. Of a large one, only the pieces that are needed
+    /// are read, and they're kept, because a package's list is at its end and its files are anywhere.
+    /// </summary>
+    sealed class Pieces : Stream
+    {
+        const int Small = 6 << 20, Large = 1 << 20;
+        static readonly object disk = new object();
+        readonly FileStream f;
+        readonly long length;
+        readonly int piece;
+        readonly Dictionary<long, byte[]> got = new Dictionary<long, byte[]>();
+        long at;
+        public Pieces(string path)
+        {
+            f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);      // it needs no buffer of its own
+            length = f.Length;
+            piece = length <= Small ? Small : Large;
+        }
+        byte[] Get(long number)
+        {
+            byte[] b;
+            if (got.TryGetValue(number, out b)) return b;
+            b = new byte[Math.Min(piece, length - number * piece)];
+            lock (disk)
+            {
+                f.Position = number * piece;
+                int have = 0, n;
+                while (have < b.Length && (n = f.Read(b, have, b.Length - have)) > 0) have += n;
+                if (have < b.Length) throw new EndOfStreamException("It became shorter while it was read");
+            }
+            return got[number] = b;
+        }
+        public override int Read(byte[] to, int from, int count)
+        {
+            if (at >= length || count <= 0) return 0;
+            var b = Get(at / piece);
+            int skip = (int)(at % piece), n = Math.Min(count, b.Length - skip);
+            Buffer.BlockCopy(b, skip, to, from, n);
+            at += n;
+            return n;
+        }
+        public override long Seek(long offset, SeekOrigin origin) { return Position = origin == SeekOrigin.Begin ? offset : origin == SeekOrigin.Current ? at + offset : length + offset; }
+        public override long Position { get { return at; } set { if (value < 0) throw new IOException("Before the start"); at = value; } }
+        public override long Length { get { return length; } }
+        public override bool CanRead { get { return true; } }
+        public override bool CanSeek { get { return true; } }
+        public override bool CanWrite { get { return false; } }
+        public override void Flush() { }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        public override void Write(byte[] b, int from, int count) { throw new NotSupportedException(); }
+        protected override void Dispose(bool all) { if (all) { f.Dispose(); got.Clear(); } base.Dispose(all); }
     }
 
     sealed class ZipBox : Box
@@ -220,12 +321,26 @@ namespace GhostLibrary
         public override void Dispose() { zip.Dispose(); under.Dispose(); }
     }
 
+    /// <summary>Only the names: a package with nothing of use in it.</summary>
+    sealed class NamesBox : Box
+    {
+        readonly HashSet<string> names;
+        public NamesBox(IEnumerable<string> n) { names = new HashSet<string>(n, StringComparer.OrdinalIgnoreCase); }
+        public override IEnumerable<string> Names { get { return names; } }
+        public override bool Has(string name) { return names.Contains(name); }
+        public override Stream Open(string name) { throw new FileNotFoundException("It wasn't unpacked", name); }
+        public override byte[] Read(string name) { return null; }
+    }
+
     sealed class FolderBox : Box
     {
         readonly Dictionary<string, string> files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public string Trash;
-        public FolderBox(string folder)
+        readonly DateTime until;
+        /// <param name="unpacked">When it was unpacked, if it was. Files from then on got that date because the package has none.</param>
+        public FolderBox(string folder, DateTime? unpacked = null)
         {
+            until = unpacked ?? DateTime.MaxValue;
             Add(new DirectoryInfo(folder), "", 0);
         }
         void Add(DirectoryInfo d, string before, int deep)
@@ -236,7 +351,7 @@ namespace GhostLibrary
                 if ((i.Attributes & FileAttributes.ReparsePoint) != 0) continue;    // a link could lead anywhere
                 var sub = i as DirectoryInfo;
                 if (sub != null) Add(sub, before + i.Name + "/", deep + 1);
-                else { files[before + i.Name] = i.FullName; Seen(before + i.Name, ((FileInfo)i).Length, i.LastWriteTime); }
+                else { files[before + i.Name] = i.FullName; Seen(before + i.Name, ((FileInfo)i).Length, i.LastWriteTime < until ? i.LastWriteTime : DateTime.MinValue); }
                 if (files.Count > MostFiles) throw new Unusable("Holds too many files");
             }
         }
